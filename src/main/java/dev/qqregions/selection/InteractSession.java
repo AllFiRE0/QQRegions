@@ -38,13 +38,14 @@ import java.util.List;
 public class InteractSession {
 
     public static final int SLOT_CREATE = 0;
-    public static final int SLOT_POINT_1 = 1;
-    public static final int SLOT_POINT_2 = 2;
+    public static final int SLOT_POINT = 1;
+    public static final int SLOT_AXE = 2;
     public static final int SLOT_SELECT = 3;
-    public static final int SLOT_RESET = 5;
+    public static final int SLOT_RESET = -1;
     public static final int SLOT_CANCEL = 8;
 
-    /** Ключ NBT-тега кнопки сессии (значение = "create"|"point1"|"point2"|"select"|"reset"|"cancel"). */
+    /** Ключ NBT-тега кнопки сессии (значение = id кнопки из config: "create",
+     *  "point"|"axe"|"select"|"reset"|"cancel"; слот -1 = кнопка скрыта). */
     public static final String BTN_TAG_KEY = "session-button";
 
     private final QQRegions plugin;
@@ -124,8 +125,10 @@ public class InteractSession {
     }
 
     private ItemStack button(String id, String nameKey) {
-        Material m = plugin.config().buttonMaterial(id);
-        ItemStack item = new ItemStack(m == null ? Material.BARRIER : m);
+        String texture = plugin.config().buttonTexture(id);
+        ItemStack item = texture == null
+                ? new ItemStack(plugin.config().buttonMaterial(id))
+                : new ItemStack(Material.PLAYER_HEAD);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
             meta.displayName(Msg.color(plugin.lang().get(nameKey)));
@@ -133,10 +136,26 @@ public class InteractSession {
             if (!lore.isEmpty()) {
                 meta.lore(lore);
             }
+            if (texture != null && meta instanceof org.bukkit.inventory.meta.SkullMeta skull) {
+                applySkin(skull, texture);
+            }
             meta.getPersistentDataContainer().set(buttonKey(), PersistentDataType.STRING, id);
             item.setItemMeta(meta);
         }
         return item;
+    }
+
+    /** Кладёт на головку текстуру скина из base64 value (value из profile
+     *  текстур, не URL). Через MenuItem.applyHeadTexture — тот же путь, что
+     *  используют головы в меню (paper-профиль + property "textures", при
+     *  провале — рефлексия OBC), без прямых запросов: клиент сам подтянет,
+     *  если такой скин есть. */
+    private void applySkin(org.bukkit.inventory.meta.SkullMeta skull, String value) {
+        try {
+            dev.qqregions.gui.MenuItem.applyHeadTexture(skull, null, value);
+        } catch (Throwable t) {
+            plugin.dbg("applySkin failed for button: " + t);
+        }
     }
 
     /** Собирает описание из lang-списка: каждая строка красится отдельно,
@@ -155,19 +174,27 @@ public class InteractSession {
         return lines;
     }
 
-    /** Раскладка кнопок вне режима выделения (слоты из config). */
+    /** Раскладка кнопок вне режима выделения (слоты из config; слот -1 = скрыть). */
     private void renderButtons() {
         PlayerInventory inv = player.getInventory();
         for (int slot = 0; slot < 9; slot++) {
             inv.setItem(slot, null);
         }
         Config cfg = plugin.config();
-        inv.setItem(cfg.buttonSlot("create"), button("create", "select.button-create"));
-        inv.setItem(cfg.buttonSlot("point1"), button("point1", "select.button-point-1"));
-        inv.setItem(cfg.buttonSlot("point2"), button("point2", "select.button-point-2"));
-        inv.setItem(cfg.buttonSlot("select"), button("select", "select.button-select"));
-        inv.setItem(cfg.buttonSlot("reset"), button("reset", "select.button-reset"));
-        inv.setItem(cfg.buttonSlot("cancel"), button("cancel", "select.button-cancel"));
+        putButton(inv, cfg, "create", "select.button-create");
+        putButton(inv, cfg, "point", "select.button-point");
+        putButton(inv, cfg, "axe", "select.button-axe");
+        putButton(inv, cfg, "select", "select.button-select");
+        putButton(inv, cfg, "reset", "select.button-reset");
+        putButton(inv, cfg, "cancel", "select.button-cancel");
+    }
+
+    /** Кладёт кнопку в её слот, если слот валидный (0-8); -1 = кнопка скрыта. */
+    private void putButton(PlayerInventory inv, Config cfg, String id, String nameKey) {
+        int slot = cfg.buttonSlot(id);
+        if (slot >= 0 && slot <= 8) {
+            inv.setItem(slot, button(id, nameKey));
+        }
     }
 
     /** Раскладка «стеклянные панели» в режиме выделения: все 9 слотов.
@@ -199,11 +226,23 @@ public class InteractSession {
 
     // ---------- действия по кнопкам (клик зажатой кнопкой) ----------
 
-    public void runButton(String id) {
-        plugin.dbg("session button " + id + " by " + player.getName());
+    public void runButton(String id, boolean rightClick, Block clicked) {
+        plugin.dbg("session button " + id + (rightClick ? " (RMB)" : " (LMB)")
+                + " by " + player.getName());
         switch (id) {
             case "create":
                 create();
+                break;
+            case "point":
+                // Единая кнопка точек: ЛКМ = точка 1, ПКМ = точка 2 (как //hpos1|2).
+                setPoint(rightClick ? 2 : 1);
+                break;
+            case "axe":
+                // Топор (как в WorldGuard): ЛКМ = точка 1, ПКМ = точка 2 по блоку,
+                // на который кликнули (блок рядом с игроком).
+                if (clicked != null) {
+                    setPointOn(clicked.getX(), clicked.getY(), clicked.getZ(), rightClick ? 2 : 1);
+                }
                 break;
             case "point1":
                 setPoint(1);
@@ -234,6 +273,16 @@ public class InteractSession {
                 ? BlockVector3.at(target.getX(), target.getY(), target.getZ())
                 : BlockVector3.at(player.getLocation().getBlockX(),
                         player.getLocation().getBlockY(), player.getLocation().getBlockZ());
+        applyPoint(which, pos);
+    }
+
+    /** Топор: точка ставится на блок, по которому физически кликнули (блок
+     *  рядом с игроком, как //pos1|2). Клик в воздухе ничего не делает. */
+    private void setPointOn(int x, int y, int z, int which) {
+        applyPoint(which, BlockVector3.at(x, y, z));
+    }
+
+    private void applyPoint(int which, BlockVector3 pos) {
         SelectionManager mgr = plugin.selections();
         Selection sel = mgr.getOrCreate(player, player.getWorld());
         sel.setPos(which, pos);
@@ -481,7 +530,9 @@ public class InteractSession {
                 return;
             }
         }
-        Selection sel = plugin.selections().get(player);
+        Selection sel = plugin.toolGuard() != null
+                ? plugin.toolGuard().selectionFor(player)
+                : plugin.selections().get(player);
         if (sel == null) {
             plugin.lang().send(player, "create.none", "alias", plugin.config().commandName());
             return;
@@ -516,7 +567,7 @@ public class InteractSession {
         Config cfg = plugin.config();
         // Объём и маркер красим цветом ПОСЛЕДНЕЙ установленной точки (точка 1 —
         // оранжевый, точка 2 — зелёный), как в командном / select point: иначе
-        // кнопки «Точка 1»/«Точка 2» вне select-режима всегда давали зелёный
+        // кнопки точек (и топор) вне select-режима всегда давали зелёный
         // (по умолчанию стиля точки 2).
         Config.PointStyle st = sel.lastPoint() == 1 ? cfg.pointStyle(1) : cfg.pointStyle(2);
         if (selectingMode) {

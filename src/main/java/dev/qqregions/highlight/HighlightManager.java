@@ -26,8 +26,10 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -38,18 +40,25 @@ import java.util.UUID;
  * Подсветка границ регионов: команды /region visible и флаг territory-visible.
  *
  * Флаг: при входе игрока в регион с territory-visible=allow контур региона
- * рисуется частицами окном highlight.show-seconds и гаснет сам (частицы
- * пересылаются, пока окно живо, затем прекращаются). Повторное срабатывание
- * флага — не чаще раз в highlight.cooldown-seconds на игрока и регион, поэтому
- * бег вдоль границы не спамит частицами и не нагружает сервер.
+ * рисуется окном highlight.show-seconds и гаснет сам. Повторное срабатывание
+ * флага — не чаще раз в highlight.cooldown-seconds на игрока и регион.
  *
  * Команда: /region visible [название] [particles|blocks] показывает/скрывает
  * контур региона; /region visible off скрывает все; /region visible type
  * <particles|blocks> задаёт тип по умолчанию (per-игрок).
  *
- * PARTICLES — частицы по рёбрам, пересчитываются каждые update-ticks.
- * BLOCKS   — BlockDisplay-точки со свечением, спавнятся при показе и
- *            убираются сами по истечении окна.
+ * ПЕР-ИГРОКОВЫЕ ДИСПЛЕИ: PARTICLES/TERRITORY рисуются частицами только
+ * владельцу через p.spawnParticle(). BLOCKS/TERRITORY-fence спавнят
+ * BlockDisplay-сущности, но они НЕ видны всем: у каждой setVisibleByDefault
+ * (false) и показывается только своему игроку через p.showEntity(). Поэтому
+ * у каждого игрока СВОИ блоки (материал/свечение по его роли: владелец/
+ * участник/чужой), и переключение подсветки одним игроком не ломает чужую и
+ * не плодит сущностей на всех.
+ *
+ * ВАЖНО: ранний вариант спавнил блоки через world.spawn + setVisibleByDefault
+ * (true) — такие дисплеи видели ВСЕ игроки в чанке, и при массовой подсветке
+ * одного региона сущности копились (десятки тысяч) и роняли TPS (spark).
+ * Сейчас каждая сущность видна только тому, кому показана.
  */
 public class HighlightManager implements Listener {
 
@@ -59,7 +68,8 @@ public class HighlightManager implements Listener {
     private final Map<UUID, Map<String, RegionShow>> active = new HashMap<>();
     /** Кулдаун флага: игрок -> (ключ региона -> когда можно снова). */
     private final Map<UUID, Map<String, Long>> cooldown = new HashMap<>();
-    /** BlockDisplay-точки: игрок -> (ключ региона -> сущности). */
+    /** Живые BlockDisplay подсветки (BLOCKS/TERRITORY-fence):
+     *  игрок -> (ключ региона -> сущности, видимые только этому игроку). */
     private final Map<UUID, Map<String, List<Entity>>> blockViews = new HashMap<>();
     /** Тип подсветки по умолчанию (/region visible type) на игрока. */
     private final Map<UUID, String> defaultType = new HashMap<>();
@@ -101,7 +111,9 @@ public class HighlightManager implements Listener {
         }
     }
 
-    /** Позиция и параметры одной «штакетины» забора (для сравнения при резкане). */
+    /** Позиция и параметры одной «штакетины» забора TERRITORY-подсветки: точка,
+     *  BlockData, масштаб и цвет свечения (материал/glow зависят от роли игрока
+     *  — владелец/участник/чужой — поэтому сканируется на перспективу игрока). */
     private static final class Picket {
         final double x, y, z;
         final org.bukkit.block.data.BlockData data;
@@ -146,7 +158,14 @@ public class HighlightManager implements Listener {
     /** Когда последний раз пересканировалась территория (для TERRITORY-показов). */
     private long lastTerrainRescan = 0;
 
-    /** Пересчитать точки территории и пересобрать «заборы» активных TERRITORY-подсветок. */
+    /**
+     * Периодическое «лечение» активных блоковых подсветок: пересчитать точки
+     * территории и пересобрать «забор» (TERRITORY-fence) ИЛИ набор кубиков
+     * (BLOCKS), если их дисплеи стали непригодны (например, чанк выгрузился и
+     * сервер снял непостоянные сущности, либо чанк подгрузился — набор
+     * изменился). Без этой проверки подсветка после перезагрузки чанка
+     * исчезала навсегда (у одного игрока «не видно», у остальных видно).
+     */
     private void rescanActiveTerrain() {
         for (UUID uid : new ArrayList<>(active.keySet())) {
             Player p = Bukkit.getPlayer(uid);
@@ -160,12 +179,15 @@ public class HighlightManager implements Listener {
             for (Map.Entry<String, RegionShow> e : new ArrayList<>(map.entrySet())) {
                 RegionShow s = e.getValue();
                 terrainCache.remove(s.world + ":" + s.name);
+                World w = Bukkit.getWorld(s.world);
+                ProtectedRegion r = w == null ? null : plugin.wg().byName(w, s.name);
+                if (w == null || r == null || !w.getName().equals(p.getWorld().getName())) {
+                    continue;
+                }
                 if (isFence(s.type)) {
-                    World w = Bukkit.getWorld(s.world);
-                    ProtectedRegion r = w == null ? null : plugin.wg().byName(w, s.name);
-                    if (w != null && r != null && w.getName().equals(p.getWorld().getName())) {
-                        resyncTerrainFence(p, w, r, e.getKey());
-                    }
+                    resyncTerrainFence(p, w, r, s.world + ":" + s.name);
+                } else if (isBlocks(s.type)) {
+                    resyncBoxBlocks(p, w, r, s.world + ":" + s.name);
                 }
             }
         }
@@ -364,19 +386,19 @@ public class HighlightManager implements Listener {
         String key = key(world, r);
         String t = normalizeType(type);
         long until = System.currentTimeMillis() + plugin.config().highlight().showMillis;
+        // Блоковые типы рисовал раньше spawnBlocks при показе; теперь сущности
+        // уже стоят и их надо просто показать игроку (пер-игроково).
         active.computeIfAbsent(p.getUniqueId(), k -> new HashMap<>())
                 .put(key, new RegionShow(until, t, world.getName(), r.getId()));
         if (!world.getName().equals(p.getWorld().getName())) {
             return;
         }
-        if ("BLOCKS".equals(t)) {
-            spawnBlocks(p, world, r, key, "BLOCKS");
-        } else if ("TERRITORY".equals(t)) {
+        if ("TERRITORY".equals(t)) {
             // повторный запуск = свежий скан (новые блоки на границе видны сразу)
             terrainCache.remove(key);
-            if (isFence(t)) {
-                spawnBlocks(p, world, r, key, "TERRITORY");
-            }
+        }
+        if (isBlocks(t) || isFence(t)) {
+            spawnBlocks(p, world, r, key, t);
         }
     }
 
@@ -438,7 +460,7 @@ public class HighlightManager implements Listener {
 
     private void render() {
         long now = System.currentTimeMillis();
-        boolean hasTerrainActive = false;
+        boolean hasBlockBasedActive = false;
         for (UUID uid : new ArrayList<>(active.keySet())) {
             Player p = Bukkit.getPlayer(uid);
             if (p == null) {
@@ -452,17 +474,23 @@ public class HighlightManager implements Listener {
                     removeActive(p, e.getKey());
                     terrainCache.remove(s.world + ":" + s.name);
                 } else if ("TERRITORY".equals(s.type)) {
-                    hasTerrainActive = true;
+                    hasBlockBasedActive = true;
                     if (!isFence(s.type)) {
                         renderTerrainParticles(p, s);
                     }
-                    // забор пересобирается в rescanActiveTerrain() по истечении TTL
-                } else if (!isBlocks(s.type)) {
+                    // fence — это BlockDisplay-сущности: они стоят сами,
+                    // обновляются только rescanActiveTerrain (каждые TTL секунд).
+                } else if ("BLOCKS".equals(s.type)) {
+                    hasBlockBasedActive = true;
+                    // BLOCKS — тоже BlockDisplay-сущности (спавнятся в show()),
+                    // рендерить каждый тик не нужно, но надо периодически
+                    // проверять их живость (см. rescanActiveTerrain).
+                } else {
                     renderParticles(p, s);
                 }
             }
         }
-        if (hasTerrainActive) {
+        if (hasBlockBasedActive) {
             int ttl = plugin.config().highlight().terrainCacheSeconds;
             if (ttl > 0 && now - lastTerrainRescan >= ttl * 1000L) {
                 lastTerrainRescan = now;
@@ -481,10 +509,6 @@ public class HighlightManager implements Listener {
         if (world == null || r == null) {
             return;
         }
-        if ("TERRITORY".equals(s.type)) {
-            renderTerrainParticles(world, r, h.particles);
-            return;
-        }
         BlockVector3 mn = r.getMinimumPoint();
         BlockVector3 mx = r.getMaximumPoint();
         for (BlockVector3 pt : outlinePoints(mn, mx, plugin.config().outline().maxPoints)) {
@@ -493,23 +517,23 @@ public class HighlightManager implements Listener {
             if (!world.isChunkLoaded(cx, cz)) {
                 continue;
             }
-            spawnParticle(world, h.particles, pt.getBlockX() + 0.5, pt.getBlockY() + 0.5, pt.getBlockZ() + 0.5);
+            spawnParticle(p, h.particles, pt.getBlockX() + 0.5, pt.getBlockY() + 0.5, pt.getBlockZ() + 0.5, null);
         }
     }
 
     /** TERRITORY-частицы над блоками по периметру (для одного показа). */
     private void renderTerrainParticles(Player p, RegionShow s) {
+        Config.HighlightOptions h = plugin.config().highlight();
+        if (!h.particles.enabled) {
+            return;
+        }
         World world = Bukkit.getWorld(s.world);
         ProtectedRegion r = world == null ? null : plugin.wg().byName(world, s.name);
         if (world == null || r == null) {
             return;
         }
-        renderTerrainParticles(world, r, plugin.config().highlight().particles);
-    }
-
-    private void renderTerrainParticles(World world, ProtectedRegion r, Config.ParticleOptions po) {
         List<BlockVector3> pts = terrainPoints(world, r, terrainVersion);
-        int budget = Math.min(po.maxPoints, pts.size());
+        int budget = Math.min(h.particles.maxPoints, pts.size());
         int step = Math.max(1, (pts.size() + budget - 1) / Math.max(1, budget));
         for (int i = 0; i < pts.size(); i += step) {
             BlockVector3 pt = pts.get(i);
@@ -518,7 +542,206 @@ public class HighlightManager implements Listener {
             if (!world.isChunkLoaded(cx, cz)) {
                 continue;
             }
-            spawnParticle(world, po, pt.getBlockX() + 0.5, pt.getBlockY() + 0.5, pt.getBlockZ() + 0.5);
+            spawnParticle(p, h.particles, pt.getBlockX() + 0.5, pt.getBlockY() + 0.5, pt.getBlockZ() + 0.5, null);
+        }
+    }
+
+    // ---------- BLOCKS (BlockDisplay-дисплеи, пер-игроковые) ----------
+
+    /**
+     * Спавн блок-дисплеев по контуру региона ДЛЯ ОДНОГО ИГРОКА.
+     * type == BLOCKS   — миниатюрные дисплеи scale block-scale по рёбрам объёма.
+     * type == TERRITORY (fence) — «забор»: BlockDisplay по периметру, повторяющий
+     * рельеф, с размерами из highlight.territory.fence.
+     * Старые дисплеи игрока по этому ключу скрываются/убиваются, новые спавнятся.
+     * ВАЖНО: каждая сущность получает setVisibleByDefault(false) и показывается
+     * ТОЛЬКО игроку p через p.showEntity(plugin, e) — другие игроки её НЕ видят
+     * (у каждого свой набор с материалом/свечением по его роли).
+     */
+    private void spawnBlocks(Player p, World world, ProtectedRegion r, String key, String type) {
+        Config.HighlightOptions h = plugin.config().highlight();
+        Map<String, List<Entity>> perPlayer = blockViews.computeIfAbsent(p.getUniqueId(), k -> new HashMap<>());
+        List<Entity> old = perPlayer.remove(key);
+        hideAndRemove(old);
+        List<Entity> list = "TERRITORY".equals(type)
+                ? spawnPickets(world, fencePickets(world, r, h, p), p)
+                : boxBlocks(world, r, h, p);
+        perPlayer.put(key, list);
+    }
+
+    /** Удалить дисплеи: remove() сам разошлёт destroy-пакет всем, кто их видит. */
+    private void hideAndRemove(List<Entity> list) {
+        if (list == null) {
+            return;
+        }
+        for (Entity e : list) {
+            if (e.isValid()) {
+                e.remove();
+            }
+        }
+    }
+
+    /** Пересобрать «забор» активной TERRITORY-подсветки одного игрока только
+     *  если набор штакетин реально изменился (позиции те же — не трогаем). */
+    private void resyncTerrainFence(Player p, World w, ProtectedRegion r, String key) {
+        Config.HighlightOptions h = plugin.config().highlight();
+        List<Picket> fresh = fencePickets(w, r, h, p);
+        Map<String, List<Entity>> perPlayer = blockViews.get(p.getUniqueId());
+        List<Entity> old = perPlayer == null ? null : perPlayer.get(key);
+        if (picketsEqual(old, fresh)) {
+            return;
+        }
+        if (old != null) {
+            perPlayer.remove(key);
+            hideAndRemove(old);
+        }
+        List<Entity> list = spawnPickets(w, fresh, p);
+        blockViews.computeIfAbsent(p.getUniqueId(), k -> new HashMap<>()).put(key, list);
+    }
+
+    /**
+     * true — текущие дисплеи и новый набор штакетин занимают те же позиции
+     * И все они живы. Мёртвые (удалённые sweepChunk или выгрузкой чанка)
+     * сущности дают false, чтобы resync пересобрал «забор».
+     */
+    private static boolean picketsEqual(List<Entity> old, List<Picket> fresh) {
+        if (old == null || old.size() != fresh.size()) {
+            return false;
+        }
+        Set<String> have = new HashSet<>(old.size());
+        for (Entity e : old) {
+            if (!e.isValid()) {
+                return false;
+            }
+            have.add(posKey(e.getLocation()));
+        }
+        for (Picket pt : fresh) {
+            have.remove(posKey(pt));
+        }
+        return have.isEmpty();
+    }
+
+    /** Пересобрать набор кубиков BLOCKS у игрока, если дисплеи мертвы/устарели. */
+    private void resyncBoxBlocks(Player p, World w, ProtectedRegion r, String key) {
+        Config.HighlightOptions h = plugin.config().highlight();
+        Map<String, List<Entity>> perPlayer = blockViews.get(p.getUniqueId());
+        List<Entity> old = perPlayer == null ? null : perPlayer.get(key);
+        if (allValid(old)) {
+            return;
+        }
+        if (old != null) {
+            perPlayer.remove(key);
+            hideAndRemove(old);
+        }
+        List<Entity> list = boxBlocks(w, r, h, p);
+        blockViews.computeIfAbsent(p.getUniqueId(), k -> new HashMap<>()).put(key, list);
+    }
+
+    /** true — список не пуст и все его сущности живы (ни одна не удалена). */
+    private static boolean allValid(List<Entity> list) {
+        if (list == null || list.isEmpty()) {
+            return false;
+        }
+        for (Entity e : list) {
+            if (!e.isValid()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String posKey(Location loc) {
+        return posKey(loc.getX(), loc.getY(), loc.getZ());
+    }
+
+    /** Ключ позиции с точностью 1 мм (координаты могут быть огромными — строка). */
+    private static String posKey(Picket pt) {
+        return posKey(pt.x, pt.y, pt.z);
+    }
+
+    /** Ключ позиции с точностью 1 мм (координаты могут быть огромными — строка). */
+    private static String posKey(double x, double y, double z) {
+        return Math.round(x * 1000) + "|" + Math.round(y * 1000) + "|" + Math.round(z * 1000);
+    }
+
+    /** Точки-кубики BLOCKS по рёбрам объёма + кольца по высоте (дисплеи одного игрока). */
+    private List<Entity> boxBlocks(World world, ProtectedRegion r, Config.HighlightOptions h, Player p) {
+        int budget = Math.max(24, plugin.config().outline().maxPoints);
+        List<Entity> list = new ArrayList<>(budget);
+        BlockVector3 mn = r.getMinimumPoint();
+        BlockVector3 mx = r.getMaximumPoint();
+        for (BlockVector3 pt : outlinePoints(mn, mx, budget)) {
+            int cx = pt.getBlockX() >> 4;
+            int cz = pt.getBlockZ() >> 4;
+            if (!world.isChunkLoaded(cx, cz)) {
+                continue;
+            }
+            BlockDisplay d = spawnDisplay(world, pt.getBlockX() + 0.5, pt.getBlockY() + 0.5, pt.getBlockZ() + 0.5,
+                    h.block.createBlockData(),
+                    new Vector3f(h.blockScale, h.blockScale, h.blockScale),
+                    h.particles.dustColor, p);
+            if (d != null) {
+                list.add(d);
+            }
+        }
+        return list;
+    }
+
+    /** Создать одиночный BlockDisplay, видимый ТОЛЬКО игроку p. glow == null — без свечения. */
+    private BlockDisplay spawnDisplay(World world, double x, double y, double z,
+                                      org.bukkit.block.data.BlockData data, Vector3f scale, Color glow, Player p) {
+        try {
+            BlockDisplay d = world.spawn(new Location(world, x, y, z), BlockDisplay.class);
+            d.setBlock(data);
+            d.setTransformation(new Transformation(
+                    new Vector3f(), new Quaternionf(), scale, new Quaternionf()));
+            d.setInterpolationDelay(0);
+            d.setInterpolationDuration(0);
+            if (glow != null) {
+                d.setGlowColorOverride(glow);
+            }
+            d.setInvulnerable(true);
+            // Не сохранять дисплеи в чанк: иначе при выгрузке чанка во время
+            // показа подсветки сущность пишется в файл чанка и остаётся
+            // «зависшей» после рестарта сервера / конца показа — снять её
+            // можно только /kill. Тег нужен для sweepChunk().
+            d.setPersistent(false);
+            d.getPersistentDataContainer().set(
+                    new NamespacedKey(plugin, "highlight-display"), PersistentDataType.BYTE, (byte) 1);
+            // КЛЮЧЕВОЕ: сущность по умолчанию НЕ видна никому. Показываем её
+            // пакетно только игроку p — другие игроки даже в том же чанке её
+            // не увидят. Это убирает копирование дисплеев «на всех».
+            d.setVisibleByDefault(false);
+            p.showEntity(plugin, d);
+            return d;
+        } catch (Throwable t) {
+            plugin.dbg("spawnDisplay error: " + t.getMessage());
+            return null;
+        }
+    }
+
+    /** Спавн штакетин fence — дисплеи, видимые только игроку p. */
+    private List<Entity> spawnPickets(World world, List<Picket> pickets, Player p) {
+        List<Entity> list = new ArrayList<>(pickets.size());
+        for (Picket pt : pickets) {
+            BlockDisplay d = spawnDisplay(world, pt.x, pt.y, pt.z, pt.data, pt.scale, pt.glow, p);
+            if (d != null) {
+                list.add(d);
+            }
+        }
+        return list;
+    }
+
+    /** Скрыть и удалить дисплеи игрока p по ключу региона. */
+    private void despawnBlocks(Player p, String key) {
+        Map<String, List<Entity>> perPlayer = blockViews.get(p.getUniqueId());
+        if (perPlayer == null) {
+            return;
+        }
+        List<Entity> list = perPlayer.remove(key);
+        hideAndRemove(list);
+        if (perPlayer.isEmpty()) {
+            blockViews.remove(p.getUniqueId());
         }
     }
 
@@ -613,7 +836,7 @@ public class HighlightManager implements Listener {
         }
     }
 
-    private void spawnParticle(World world, Config.ParticleOptions po, double x, double y, double z) {
+    private void spawnParticle(Player p, Config.ParticleOptions po, double x, double y, double z, Color colorOverride) {
         Particle particle;
         try {
             particle = Particle.valueOf(po.particleName.toUpperCase(java.util.Locale.ROOT));
@@ -622,150 +845,25 @@ public class HighlightManager implements Listener {
         }
         Object data = null;
         if (particle == Particle.DUST) {
-            data = new Particle.DustOptions(po.dustColor, po.dustSize);
+            data = new Particle.DustOptions(colorOverride != null ? colorOverride : po.dustColor, po.dustSize);
         }
-        world.spawnParticle(particle, x, y, z, po.amount, 0.0, 0.0, 0.0, po.speed, data);
+        // Только для игрока p: пакет частиц не уходит остальным (world.spawnParticle
+        // рассылал всем рядом, а нескольких игроков в одном регионе = кратные пакеты).
+        p.spawnParticle(particle, x, y, z, po.amount, 0.0, 0.0, 0.0, po.speed, data);
     }
 
     // ---------- BLOCKS ----------
 
     /**
-     * Спавн блок-дисплеев по контуру региона.
-     * type == BLOCKS   — миниатюрные дисплеи scale block-scale по рёбрам объёма.
-     * type == TERRITORY (fence) — «забор»: BlockDisplay по периметру, повторяющий
-     * рельеф, с размерами из highlight.territory.fence.
-     * На повторный вызов старые дисплеи пересобираются (отражают свежие блоки).
-     */
-    private void spawnBlocks(Player p, World world, ProtectedRegion r, String key, String type) {
-        Config.HighlightOptions h = plugin.config().highlight();
-        Map<String, List<Entity>> perPlayer = blockViews.computeIfAbsent(p.getUniqueId(), k -> new HashMap<>());
-        List<Entity> old = perPlayer.remove(key);
-        if (old != null) {
-            for (Entity e : old) {
-                e.remove();
-            }
-        }
-        List<Entity> list = "TERRITORY".equals(type)
-                ? spawnPickets(world, fencePickets(world, r, h, p))
-                : boxBlocks(world, r, h);
-        perPlayer.put(key, list);
-    }
-
-    /**
-     * Пересобрать «забор» активной TERRITORY-подсветки, НЕ трогая дисплеи,
-     * если набор штакетин не изменился (позиции те же). Сравнение по позициям
-     * (округление до 1 мм) вместо слепого «удалить-и-заново»: иначе каждый
-     * резкан раз в terrain-cache-seconds давал бы видимое мигание забора.
-     */
-    private void resyncTerrainFence(Player p, World w, ProtectedRegion r, String key) {
-        Config.HighlightOptions h = plugin.config().highlight();
-        List<Picket> fresh = fencePickets(w, r, h, p);
-        Map<String, List<Entity>> perPlayer = blockViews.get(p.getUniqueId());
-        List<Entity> old = perPlayer == null ? null : perPlayer.get(key);
-        if (picketsEqual(old, fresh)) {
-            return;
-        }
-        if (old != null) {
-            perPlayer.remove(key);
-            for (Entity e : old) {
-                e.remove();
-            }
-        }
-        List<Entity> list = spawnPickets(w, fresh);
-        blockViews.computeIfAbsent(p.getUniqueId(), k -> new HashMap<>()).put(key, list);
-    }
-
-    /** true — текущие дисплеи и новый набор штакетин занимают те же позиции. */
-    private static boolean picketsEqual(List<Entity> old, List<Picket> fresh) {
-        if (old == null || old.size() != fresh.size()) {
-            return false;
-        }
-        Set<String> have = new HashSet<>(old.size());
-        for (Entity e : old) {
-            have.add(posKey(e.getLocation()));
-        }
-        for (Picket pt : fresh) {
-            have.remove(posKey(pt));
-        }
-        return have.isEmpty();
-    }
-
-    private static String posKey(Location loc) {
-        return posKey(loc.getX(), loc.getY(), loc.getZ());
-    }
-
-    private static String posKey(Picket pt) {
-        return posKey(pt.x, pt.y, pt.z);
-    }
-
-    /** Ключ позиции с точностью 1 мм (координаты могут быть огромными — строка). */
-    private static String posKey(double x, double y, double z) {
-        return Math.round(x * 1000) + "|" + Math.round(y * 1000) + "|" + Math.round(z * 1000);
-    }
-
-    /** Точки-кубики BLOCKS по рёбрам объёма + кольца по высоте. */
-    private List<Entity> boxBlocks(World world, ProtectedRegion r, Config.HighlightOptions h) {
-        int budget = Math.max(24, plugin.config().outline().maxPoints);
-        List<Entity> list = new ArrayList<>(budget);
-        BlockVector3 mn = r.getMinimumPoint();
-        BlockVector3 mx = r.getMaximumPoint();
-        for (BlockVector3 pt : outlinePoints(mn, mx, budget)) {
-            int cx = pt.getBlockX() >> 4;
-            int cz = pt.getBlockZ() >> 4;
-            if (!world.isChunkLoaded(cx, cz)) {
-                continue;
-            }
-            BlockDisplay d = spawnDisplay(world, pt.getBlockX() + 0.5, pt.getBlockY() + 0.5, pt.getBlockZ() + 0.5,
-                    h.block.createBlockData(),
-                    new Vector3f(h.blockScale, h.blockScale, h.blockScale),
-                    h.particles.dustColor);
-            if (d != null) {
-                list.add(d);
-            }
-        }
-        return list;
-    }
-
-    /** Создать одиночный BlockDisplay. glow == null — без свечения. */
-    private BlockDisplay spawnDisplay(World world, double x, double y, double z,
-                                      org.bukkit.block.data.BlockData data, Vector3f scale, Color glow) {
-        try {
-            BlockDisplay d = world.spawn(new Location(world, x, y, z), BlockDisplay.class);
-            d.setBlock(data);
-            d.setTransformation(new Transformation(
-                    new Vector3f(), new Quaternionf(), scale, new Quaternionf()));
-            d.setInterpolationDelay(0);
-            d.setInterpolationDuration(0);
-            if (glow != null) {
-                d.setGlowColorOverride(glow);
-            }
-            d.setInvulnerable(true);
-            // Не сохранять дисплеи в чанк: иначе при выгрузке чанка во время
-            // показа подсветки сущность пишется в файл чанка и остаётся
-            // «зависшей» после рестарта сервера / конца показа — снять её
-            // можно только /kill. Тег нужен для sweepChunk().
-            d.setPersistent(false);
-            d.getPersistentDataContainer().set(
-                    new NamespacedKey(plugin, "highlight-display"), PersistentDataType.BYTE, (byte) 1);
-            return d;
-        } catch (Throwable t) {
-            plugin.dbg("spawnDisplay error: " + t.getMessage());
-            return null;
-        }
-    }
-
-    /**
-     * Блок-дисплеи TERRITORY: по каждой из 4 сторон прямоугольника региона
-     * ставится ОТДЕЛЬНЫЙ блок-дисплей (штакетина) с шагом fence.spacing:
-     * размеры width вдоль границы, height вверх, thickness поперёк, сдвиг
-     * offset. Штакетина ставится на КАЖДЫЙ видимый верх пласта колонки
-     * границы (блок рельефа, над которым уже не рельеф) и поднимается ровно
-     * на поверхность: многослойная граница (дерево, постройка в несколько
-     * этажей) получает забор на каждом слое, а ровная земля — сплошную
-     * линию забора по всей длине кромки.
-     * Позиции возвращаются отдельно от спавна (fencePickets -> spawnPickets),
-     * чтобы при периодическом резкане сравнивать с уже стоящими дисплеями и
-     * НЕ пересоздавать неизменившийся забор (иначе он видимо мигает).
+     * Штакетины TERRITORY-забора: по каждой из 4 сторон прямоугольника региона
+     * ставится ОДНА точка (штакетина) с шагом fence.spacing вдоль границы.
+     * Позиция поднимается на КАЖДЫЙ видимый верх пласта колонки границы (блок
+     * рельефа, над которым уже не рельеф): многослойная граница (дерево,
+     * постройка в несколько этажей) получает забор на каждом слое, а ровная
+     * земля — сплошную линию по всей длине кромки.
+     * Каждый штакет несёт material/glow по роли ИГРОКА (owner/member/foreign) —
+     * поэтому сканируется на перспективу конкретного игрока p, и дисплеи
+     * строятся/показываются только этому игроку (spawnPickets + showEntity).
      */
     private List<Picket> fencePickets(World world, ProtectedRegion r, Config.HighlightOptions h, Player p) {
         Config.TerrainFenceOptions f = h.fence;
@@ -829,17 +927,6 @@ public class HighlightManager implements Listener {
             }
         }
         return dedup;
-    }
-
-    private List<Entity> spawnPickets(World world, List<Picket> pickets) {
-        List<Entity> list = new ArrayList<>(pickets.size());
-        for (Picket pt : pickets) {
-            BlockDisplay d = spawnDisplay(world, pt.x, pt.y, pt.z, pt.data, pt.scale, pt.glow);
-            if (d != null) {
-                list.add(d);
-            }
-        }
-        return list;
     }
 
     /**
@@ -940,22 +1027,6 @@ public class HighlightManager implements Listener {
         return type.isOccluding();
     }
 
-    private void despawnBlocks(Player p, String key) {
-        Map<String, List<Entity>> perPlayer = blockViews.get(p.getUniqueId());
-        if (perPlayer == null) {
-            return;
-        }
-        List<Entity> list = perPlayer.remove(key);
-        if (list != null) {
-            for (Entity e : list) {
-                e.remove();
-            }
-        }
-        if (perPlayer.isEmpty()) {
-            blockViews.remove(p.getUniqueId());
-        }
-    }
-
     // ---------- тип по умолчанию (команда) ----------
 
     public void setDefaultType(Player p, String type) {
@@ -993,11 +1064,14 @@ public class HighlightManager implements Listener {
 
     /** Полная очистка игрока (выход / оффлайн). */
     private void removePlayer(UUID uid) {
+        Player p = Bukkit.getPlayer(uid);
         Map<String, List<Entity>> perPlayer = blockViews.remove(uid);
         if (perPlayer != null) {
             for (List<Entity> list : perPlayer.values()) {
                 for (Entity e : list) {
-                    e.remove();
+                    if (e.isValid()) {
+                        e.remove();
+                    }
                 }
             }
         }
@@ -1017,7 +1091,9 @@ public class HighlightManager implements Listener {
         for (Map<String, List<Entity>> perPlayer : blockViews.values()) {
             for (List<Entity> list : perPlayer.values()) {
                 for (Entity e : list) {
-                    e.remove();
+                    if (e.isValid()) {
+                        e.remove();
+                    }
                 }
             }
         }
@@ -1037,12 +1113,28 @@ public class HighlightManager implements Listener {
      *  пересоздадут свои на следующем тике. */
     public static void sweepChunk(QQRegions plugin, Chunk chunk) {
         NamespacedKey key = new NamespacedKey(plugin, "highlight-display");
+        HighlightManager hm = plugin.highlight();
+        // Живые дисплеи (принадлежащие активной подсветке игрока) НЕ трогаем:
+        // раньше удалялись и живая подсветка пропадала навсегда.
+        Set<Entity> live = hm == null ? null : hm.liveEntitySet();
         for (Entity e : chunk.getEntities()) {
             if (e instanceof BlockDisplay
-                    && e.getPersistentDataContainer().has(key)) {
+                    && e.getPersistentDataContainer().has(key)
+                    && (live == null || !live.contains(e))) {
                 e.remove();
             }
         }
+    }
+
+    /** Все дисплеи, принадлежащие живой подсветке (идентичность по ссылке). */
+    private Set<Entity> liveEntitySet() {
+        Set<Entity> out = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Map<String, List<Entity>> per : blockViews.values()) {
+            for (List<Entity> list : per.values()) {
+                out.addAll(list);
+            }
+        }
+        return out;
     }
 
     /** Очистить ОСИРОТЕВШИЕ дисплеи подсветки БЕЗ тега (созданные старыми

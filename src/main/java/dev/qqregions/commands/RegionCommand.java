@@ -23,7 +23,7 @@ import java.util.Map;
 public class RegionCommand {
 
     private static final List<String> SUBCOMMANDS = List.of(
-            "select", "create", "delete", "info", "add", "remove", "flags", "reload", "help",
+            "select", "create", "delete", "info", "list", "add", "remove", "flags", "reload", "help",
             "visible", "view", "raid", "sell", "rent", "buy", "tenant", "market");
 
     private final QQRegions plugin;
@@ -66,6 +66,9 @@ public class RegionCommand {
                 return true;
             case "info":
                 doInfo(sender, args);
+                return true;
+            case "list":
+                doList(sender);
                 return true;
             case "add":
                 doAddOrRemove(sender, args, true);
@@ -134,6 +137,7 @@ public class RegionCommand {
             plugin.market().reload();
             plugin.raid().reload();
             plugin.shop().reload();
+            plugin.skulls().reload();
             plugin.marketHolos().refresh();
             lang(sender, "general.reloaded");
             lang(sender, "general.reloaded-summary", "aliases", String.join(", ", plugin.config().aliases()));
@@ -161,7 +165,11 @@ public class RegionCommand {
             return;
         }
         String name = args[1];
-        Selection sel = plugin.selections().get(p);
+        // Своё выделение, иначе — импорт из WorldEdit/FAWE (топарь //wand),
+        // чтобы /rg create работал и с чужим инструментом.
+        Selection sel = plugin.toolGuard() != null
+                ? plugin.toolGuard().selectionFor(p)
+                : plugin.selections().get(p);
         if (sel == null) {
             lang(p, "create.none", "alias", label);
             return;
@@ -259,6 +267,24 @@ public class RegionCommand {
             return;
         }
         if (!plugin.menus().openInfo(p, p.getWorld(), region)) {
+            lang(p, "info.menu-disabled");
+        }
+    }
+
+    // ---------- list ----------
+
+    /** /region list — меню «Мои территории»: регионы всех миров, где игрок
+     *  владелец или участник (кнопки с подсветкой по роли). */
+    private void doList(CommandSender sender) {
+        if (requirePlayer(sender)) {
+            return;
+        }
+        Player p = (Player) sender;
+        if (!adminPerm(p, "qqregions.info")) {
+            lang(p, "general.no-permission");
+            return;
+        }
+        if (!plugin.menus().openMyRegions(p)) {
             lang(p, "info.menu-disabled");
         }
     }

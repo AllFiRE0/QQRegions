@@ -38,6 +38,8 @@ public final class QQRegions extends JavaPlugin {
     private MenuManager menus;
     private CommandManager commands;
     private InteractListener interactListener;
+    private dev.qqregions.compat.WeCompat weCompat;
+    private dev.qqregions.compat.ExternalToolGuard toolGuard;
     private HighlightManager highlight;
     private MarketManager market;
     private RaidManager raid;
@@ -73,6 +75,8 @@ public final class QQRegions extends JavaPlugin {
         this.commands.register();
 
         this.interactListener = new InteractListener(this);
+        this.weCompat = new dev.qqregions.compat.WeCompat(this);
+        this.toolGuard = new dev.qqregions.compat.ExternalToolGuard(this, weCompat);
         this.highlight = new HighlightManager(this);
         this.market = new MarketManager(this);
         this.raid = new RaidManager(this);
@@ -81,6 +85,7 @@ public final class QQRegions extends JavaPlugin {
         this.skulls = new dev.qqregions.gui.SkullResolver(this);
         Bukkit.getPluginManager().registerEvents(skulls, this);
         Bukkit.getPluginManager().registerEvents(interactListener, this);
+        Bukkit.getPluginManager().registerEvents(toolGuard, this);
         Bukkit.getPluginManager().registerEvents(selections, this);
         Bukkit.getPluginManager().registerEvents(menus, this);
         Bukkit.getPluginManager().registerEvents(highlight, this);
@@ -122,7 +127,28 @@ public final class QQRegions extends JavaPlugin {
         highlight.tick();
         raid.tick();
         marketHolos.tick();
+        weImportTick();
         marketTick();
+    }
+
+    private int weImportCounter = 0;
+
+    /** Импорт выделения WorldEdit/FAWE — с интервалом из конфига (0 = выключен). */
+    private void weImportTick() {
+        int interval = config.compat().importIntervalTicks;
+        if (interval <= 0 || toolGuard == null) {
+            return;
+        }
+        weImportCounter += 5;
+        if (weImportCounter < interval) {
+            return;
+        }
+        weImportCounter = 0;
+        try {
+            toolGuard.tickImport();
+        } catch (Throwable t) {
+            getLogger().warning("Импорт выделения WorldEdit не удался: " + t);
+        }
     }
 
     private int marketTickTimer = 0;
@@ -146,6 +172,9 @@ public final class QQRegions extends JavaPlugin {
         }
         if (highlight != null) {
             highlight.clearAll();
+        }
+        if (toolGuard != null) {
+            toolGuard.clear();
         }
         if (market != null) {
             market.save();
@@ -218,6 +247,11 @@ public final class QQRegions extends JavaPlugin {
     /** Кэш скинов для голов PLAYER_HEAD (см. SkullResolver). */
     public dev.qqregions.gui.SkullResolver skulls() {
         return skulls;
+    }
+
+    /** Защита от чужих инструментов и команд WorldEdit/WorldGuard. */
+    public dev.qqregions.compat.ExternalToolGuard toolGuard() {
+        return toolGuard;
     }
 
     /** Подробный лог в консоль, если в config.yml включён debug: true. */

@@ -52,6 +52,8 @@ public class Menu {
     /** Секция purchased-flags (меню «Мои флаги»): только купленные флаги. */
     private final DynamicFlags purchased;
     private final DynamicPlayers dynPlayers;
+    /** Шаблоны кнопок списка регионов (owner/member) для меню «Мои территории». */
+    private final DynamicRegions dynRegions;
     private final List<Integer> extraSlots = new ArrayList<>();
     private MenuItem navPrev;
     private MenuItem navNext;
@@ -61,7 +63,7 @@ public class Menu {
     public Menu(String file, String title, int rows, int updateInterval, int priority,
                 String permissionGroup, String placeholderGroup, String roleRequired,
                 MenuItem fill, DynamicFlags dyn, DynamicFlags purchased,
-                DynamicPlayers dynPlayers) {
+                DynamicPlayers dynPlayers, DynamicRegions dynRegions) {
         this.file = file;
         this.title = title;
         this.rows = rows;
@@ -74,6 +76,7 @@ public class Menu {
         this.dyn = dyn;
         this.purchased = purchased;
         this.dynPlayers = dynPlayers;
+        this.dynRegions = dynRegions;
     }
 
     public String file() {
@@ -126,6 +129,10 @@ public class Menu {
         return dynPlayers;
     }
 
+    public DynamicRegions dynamicRegions() {
+        return dynRegions;
+    }
+
     /** Есть ли активная динамическая секция (флаги, покупки, игроки или menu-slots). */
     private boolean dynamicEnabled() {
         return (dyn != null && dyn.enabled) || (purchased != null && purchased.enabled)
@@ -176,6 +183,18 @@ public class Menu {
     public void setNav(MenuItem prev, MenuItem next) {
         this.navPrev = prev;
         this.navNext = next;
+    }
+
+    /** Итоговый заголовок окна (после {page}/{pages} и остальных подстановок).
+     *  Используется и MenuManager для «мягкого» обновления: если заголовок
+     *  не менялся — содержимое обновляется на месте без переоткрытия окна. */
+    public String titleString(QQRegions plugin, Player player, Map<String, String> ctx,
+                              int page, int maxPages) {
+        Map<String, String> titleCtx = new LinkedHashMap<>(ctx);
+        titleCtx.put("page", String.valueOf(page + 1));
+        titleCtx.put("pages", String.valueOf(maxPages));
+        return new MenuItem("STONE", 1, null, title, null, null, null)
+                .process(plugin, player, titleCtx, title == null ? "" : title);
     }
 
     public List<String> openCommands() {
@@ -400,11 +419,7 @@ public class Menu {
                            int page, int maxPages, List<MenuItem> dynItems,
                            Map<Integer, MenuItem> slotMap) {
         int size = Math.max(1, Math.min(6, rows)) * 9;
-        Map<String, String> titleCtx = new LinkedHashMap<>(ctx);
-        titleCtx.put("page", String.valueOf(page + 1));
-        titleCtx.put("pages", String.valueOf(maxPages));
-        String titleProcessed = new MenuItem("STONE", 1, null, title, null, null, null)
-                .process(plugin, player, titleCtx, title == null ? "" : title);
+        String titleProcessed = titleString(plugin, player, ctx, page, maxPages);
         Inventory inv = Bukkit.createInventory(null, size,
                 Msg.color(titleProcessed).decoration(TextDecoration.ITALIC, TextDecoration.State.FALSE));
 
@@ -529,8 +544,9 @@ public class Menu {
         DynamicFlags dyn = DynamicFlags.parse(g.getConfigurationSection("dynamic-flags"));
         DynamicFlags purchased = DynamicFlags.parseCommon(g.getConfigurationSection("purchased-flags"), true);
         DynamicPlayers dynPlayers = DynamicPlayers.parse(g.getConfigurationSection("dynamic-players"));
+        DynamicRegions dynRegions = DynamicRegions.parse(g.getConfigurationSection("dynamic-regions"));
         Menu menu = new Menu(fileBase, title, rows, update, priority,
-                permGroup, phGroup, roleRequired, fill, dyn, purchased, dynPlayers);
+                permGroup, phGroup, roleRequired, fill, dyn, purchased, dynPlayers, dynRegions);
 
         ConfigurationSection btns = g.getConfigurationSection("buttons");
         if (btns != null) {
@@ -775,6 +791,70 @@ public class Menu {
                     d.getString("name", "{player}"),
                     d.getStringList("lore"),
                     d.getStringList("commands"));
+        }
+    }
+
+    // ---------- шаблоны кнопок списка регионов (меню «Мои территории») ----------
+
+    /**
+     * Секция dynamic-regions: для меню «Мои территории» позволяют задать
+     * РАЗНОЕ содержимое кнопок для регионов-владений (owner) и регионов-участий
+     * (member) — материал, название, лор и команды. Если owner/member не заданы,
+     * берётся под-секция default (общий запасной шаблон).
+     *
+     * Плейсхолдеры: {region} {world} {role} {player} {rp-world} {rp-type}
+     * {rp-people} {rp-area} {rp-dist} {mr-role} {owner-color} {member-color};
+     * %PAPI% просмотрщика также резолвится.
+     */
+    public static class DynamicRegions {
+        public final boolean enabled;
+        public final RegionTemplate owner;
+        public final RegionTemplate member;
+        public final RegionTemplate fallback;
+
+        DynamicRegions(boolean enabled, RegionTemplate owner, RegionTemplate member,
+                       RegionTemplate fallback) {
+            this.enabled = enabled;
+            this.owner = owner;
+            this.member = member;
+            this.fallback = fallback;
+        }
+
+        public static DynamicRegions parse(ConfigurationSection d) {
+            if (d == null || !d.getBoolean("enabled", false)) {
+                return null;
+            }
+            return new DynamicRegions(true,
+                    RegionTemplate.parse(d.getConfigurationSection("owner")),
+                    RegionTemplate.parse(d.getConfigurationSection("member")),
+                    RegionTemplate.parse(d.getConfigurationSection("default")));
+        }
+    }
+
+    /** Один шаблон кнопки региона: материал, название, лор и команды. */
+    public static class RegionTemplate {
+        public final String material;
+        public final String name;
+        public final List<String> lore;
+        public final List<String> commands;
+
+        RegionTemplate(String material, String name, List<String> lore,
+                       List<String> commands) {
+            this.material = material;
+            this.name = name;
+            this.lore = lore;
+            this.commands = commands;
+        }
+
+        static RegionTemplate parse(ConfigurationSection s) {
+            if (s == null) {
+                return null;
+            }
+            return new RegionTemplate(
+                    s.getString("material"),
+                    s.getString("name"),
+                    s.getStringList("lore"),
+                    s.getStringList("commands"));
         }
     }
 }

@@ -1,7 +1,7 @@
 name: QQRegions
 version: '1.0.0'
 main: dev.qqregions.QQRegions
-api-version: '26.2'
+api-version: '1.21'
 description: Мощное управление территориями поверх WorldGuard
 website: https://github.com/AllF1RE
 author: AllF1RE
@@ -15,6 +15,8 @@ softdepend:
   - LuckPerms
   - Vault
   - JustTeams
+  - WorldEdit
+  - FastAsyncWorldEdit
 
 permissions:
   qqregions.use:
@@ -72,4 +74,7 @@ permissions:
     default: op
   qqregions.bypass.banned-regions:
     description: Работать с территориями из banned-regions
+    default: op
+  qqregions.bypass.external-tools:
+    description: Пользоваться инструментами и командами WorldEdit/WorldGuard (//wand, выбор кожей)
     default: op

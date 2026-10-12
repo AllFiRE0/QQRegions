@@ -30,6 +30,13 @@ general:
   usage: "{qqregions_prefix}&7Verwendung: &f/{usage}"
 
 # Syntax-Vorlagen der Befehle (werden in general.usage nach dem Befehlsnamen eingefügt).
+# Schutz vor Auswahl-Werkzeugen anderer Plugins (WorldEdit / WorldGuard).
+compat:
+  tool-unbound: "{qqregions_prefix}&8WorldEdit-Werkzeug deaktiviert &7(nutze &f/{alias} select&8)."
+  tool-blocked: "{qqregions_prefix}&8Dieses Werkzeug ist deaktiviert &7(nutze &f/{alias} select&8)."
+  material-blocked: "{qqregions_prefix}&8Dieses Item ist deaktiviert &7(nutze &f/{alias} select&8)."
+  command-overridden: "{qqregions_prefix}&7Befehl &f{command} &7wurde durch QQRegions-Auswahl ersetzt."
+
 usage:
   create: "create <Name>"
   add: "add [member|owner] <Nick> [Gebiet]"
@@ -105,6 +112,24 @@ select:
     - "&7sonst — die Spielerposition."
     - ""
     - "&6LMB&8/&6RMB &7mit dem Button in der Hand — setzen."
+  button-point: "<gradient:#ffa500:#ff6a00>Punkte (LMB = 1, RMB = 2)</gradient>"
+  button-point-lore:
+    - "&7Ein Button für beide Punkte, wie &f//hpos1|2&7:"
+    - "&6LMB &7— &6Punkt 1&7, &6RMB &7— &2Punkt 2&7."
+    - ""
+    - "&7Der anvisierte Block wird verwendet (bis &f1000 &7Blöcke),"
+    - "&7sonst — die Spielerposition."
+    - ""
+    - "&6LMB&8/&6RMB &7— setzen."
+  button-axe: "<gradient:#b4785a:#7a4a33>Axt (//pos1|2)</gradient>"
+  button-axe-lore:
+    - "&7Axt wie in WorldGuard:"
+    - "&6LMB &7— &6Punkt 1&7, &6RMB &7— &2Punkt 2&7."
+    - ""
+    - "&7Der Punkt wird auf den Block gesetzt,"
+    - "&7auf den Sie geklickt haben (Block neben dem Spieler)."
+    - ""
+    - "&6Klick &7auf einen Block — setzen."
   button-select: "<gradient:#ffe600:#ffb300>Auswahl mit dem Mausrad</gradient>"
   button-select-lore:
     - "&7Wählen Sie eine Fläche für das Gebiet"
@@ -241,6 +266,8 @@ help:
       desc: "Ein Gebiet löschen, das Sie besitzen"
     - usage: "info [Name]"
       desc: "Informationen über ein Gebiet"
+    - usage: "list"
+      desc: "Meine Gebiete: Besitz und Mitgliedschaft"
     - usage: "add [member|owner] <Nick> [Gebiet]"
       desc: "Einen Spieler zu einem Gebiet hinzufügen"
     - usage: "remove [member|owner] <Nick> [Gebiet]"
@@ -275,6 +302,10 @@ help:
       desc: "Ein Gebiet aus einem öffentlichen Angebot mieten"
     - usage: "market"
       desc: "Das Marktmenü öffnen"
+    - usage: "visible cleanup"
+      desc: "Übrig gebliebene Highlight-Blöcke alter Builds entfernen (Admin)."
+    - usage: "help"
+      desc: "Diese Befehlsübersicht."
     - usage: "reload"
       desc: "Nur für den Administrator zugänglich."
 
@@ -535,6 +566,21 @@ menu:
   rp-dist-line: "&7Distanz: &f{rp-dist} &7Blöcke"
   rp-dist-none: "&7—"
   rp-click: "&6LMB &7— Informationen über das Gebiet"
+  # --- Meine Gebiete (myregions, /region list) ---
+  mr-sort-all: "Alle (Besitz zuerst)"
+  mr-sort-owned: "Nur Besitz"
+  mr-sort-membered: "Nur Mitgliedschaft"
+  mr-sort-az: "Name: &fA&8-&7Z"
+  mr-sort-za: "Name: &7Z&8-&fA"
+  mr-sort-near: "Nächste"
+  mr-sort-far: "Weiteste"
+  mr-sort-largest: "Größte"
+  mr-role-all: "Alle"
+  mr-role-owned: "Nur Besitz"
+  mr-role-membered: "Nur Mitgliedschaft"
+  mr-role-changed: "actionbar:3!&7Rolle: &f{role}"
+  mr-sort-changed: "actionbar:3!&7Sortierung: &f{sort}"
+  mr-role-line: "&7Rolle: &f{mr-role}"
   # --- Raid-Button im Info-Menü (leerer Wert ohne Clandaten) ---
   raid-empty: "&7—"
 

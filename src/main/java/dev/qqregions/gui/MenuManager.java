@@ -57,6 +57,14 @@ public class MenuManager implements Listener {
     private static final List<String> PLAYER_SORT = List.of("az", "za", "balance",
             "regions-asc", "regions-desc", "dist-far", "dist-near");
 
+    /** Роль-фильтр меню «Территория» (@mrrole): все / только владения /
+     *  только участие. */
+    private static final List<String> MR_ROLE = List.of("all", "owned", "membered");
+
+    /** Режимы сортировки меню «Территория» (@mrsort): ближайшие / дальние /
+     *  A-Z / Z-A / самые большие (по площади). */
+    private static final List<String> MR_SORT = List.of("near", "far", "az", "za", "largest");
+
     /** файл (без .yml) -> упорядоченные по приоритету шаблоны */
     private final Map<String, List<Menu>> menus = new HashMap<>();
     /** open-commands: команда -> файл меню (свои команды-открыватели). */
@@ -98,7 +106,7 @@ public class MenuManager implements Listener {
                 "menus/myflags.yml", "menus/help.yml", "menus/main.yml",
                 "menus/regionsearch.yml", "menus/marketconfirm.yml",
                 "menus/confirmdelete.yml", "menus/playersearch.yml", "menus/regionpicker.yml",
-                "menus/playerconfirm.yml"
+                "menus/playerconfirm.yml", "menus/myregions.yml"
         };
         for (String r : menuResources) {
             dev.qqregions.util.Yml.upgrade(plugin, r, new File(dir, r.substring(r.indexOf('/') + 1)));
@@ -327,7 +335,7 @@ public class MenuManager implements Listener {
     /** Чем заполняются динамические слоты меню. */
     private enum Kind {
         FLAGS, PLAYERS, MARKET, FLAG_SHOP, BLOCK_SHOP, MY_FLAGS, MAIN, INFO, REGION_SEARCH,
-        PLAYER_SEARCH, REGION_PICKER
+        PLAYER_SEARCH, REGION_PICKER, MY_REGIONS
     }
 
     private static long regionArea(ProtectedRegion region) {
@@ -399,6 +407,7 @@ public class MenuManager implements Listener {
             case "regionsearch" -> Kind.REGION_SEARCH;
             case "playersearch" -> Kind.PLAYER_SEARCH;
             case "regionpicker" -> Kind.REGION_PICKER;
+            case "myregions" -> Kind.MY_REGIONS;
             default -> Kind.FLAGS;
         };
     }
@@ -677,6 +686,14 @@ public class MenuManager implements Listener {
                 ctx.put("rp-sort-list", sortPickList("rp-sort", ctx.get("_rpsort")));
                 dynItems = regionPickerItems(menu, player, ctx);
             }
+            case MY_REGIONS -> {
+                ctx.putIfAbsent("_mrrole", "all");
+                ctx.putIfAbsent("_mrsort", "near");
+                ctx.put("mr-role-list", sortPickList("mr-role", ctx.get("_mrrole")));
+                ctx.put("mr-sort", mrSortLabel(ctx.get("_mrsort")));
+                ctx.put("mr-sort-list", sortPickList("mr-sort", ctx.get("_mrsort")));
+                dynItems = myRegionsItems(menu, player, ctx);
+            }
             default -> dynItems = menu.flagItems(plugin, player, ctx, menu.dynamicFlags(), false, owned);
         }
         int maxPages = menu.maxPages(dynItems.size());
@@ -695,8 +712,34 @@ public class MenuManager implements Listener {
             inv.setItem(0, back.build(plugin, player, ctx));
             slotMap.put(0, back);
         }
+        // «Мягкое» обновление: то же меню/страница/роль и тот же заголовок —
+        // обновляем предметы ПРЯМО в открытом окне (только изменившиеся слоты),
+        // БЕЗ повторного openInventory. Убирает мигание при автообновлении.
+        String wantTitle = menu.titleString(plugin, player, ctx, safePage, maxPages);
+        OpenMenu cur0 = open.get(player.getUniqueId());
+        if (cur0 != null && cur0.menu == menu && cur0.kind == kind
+                && java.util.Objects.equals(cur0.role, role)
+                && cur0.page == safePage
+                && cur0.inv.getSize() == inv.getSize()
+                && java.util.Objects.equals(cur0.lastTitle, wantTitle)
+                && player.getOpenInventory().getTopInventory() == cur0.inv) {
+            for (int i = 0; i < inv.getSize(); i++) {
+                org.bukkit.inventory.ItemStack nv = inv.getItem(i);
+                org.bukkit.inventory.ItemStack ov = cur0.inv.getItem(i);
+                if (!java.util.Objects.equals(ov, nv)) {
+                    cur0.inv.setItem(i, nv);
+                }
+            }
+            cur0.slotMap.clear();
+            cur0.slotMap.putAll(slotMap);
+            cur0.maxPages = maxPages;
+            cur0.lastTitle = wantTitle;
+            cur0.lastRenderAt = System.currentTimeMillis();
+            return true;
+        }
         player.openInventory(inv);
         OpenMenu om = new OpenMenu(player, inv, menu, ctx, safePage, maxPages, role, slotMap, kind);
+        om.lastTitle = wantTitle;
         om.lastRenderAt = System.currentTimeMillis();
         open.put(player.getUniqueId(), om);
         return true;
@@ -1011,6 +1054,14 @@ public class MenuManager implements Listener {
             }
             if (c.equalsIgnoreCase("@rpsort")) {
                 cycleRegionSort(p, om);
+                continue;
+            }
+            if (c.equalsIgnoreCase("@mrsort")) {
+                cycleMyRegionsSort(p, om);
+                continue;
+            }
+            if (c.equalsIgnoreCase("@mrrole")) {
+                cycleMyRegionsRole(p, om);
                 continue;
             }
             MenuAction.run(plugin, p, c);
@@ -1432,6 +1483,7 @@ public class MenuManager implements Listener {
             MenuItem mi = new MenuItem(resolved, 1, null, name, lore, cmds, "");
             if (resolved.equalsIgnoreCase("PLAYER_HEAD")) {
                 mi.ownerUuid(part.uuid() == null ? null : part.uuid().toString());
+                mi.ownerName(part.name());
             }
             out.add(mi);
         }
@@ -2153,6 +2205,7 @@ public class MenuManager implements Listener {
                     tpl.process(plugin, viewer, pc, "&f" + row.name()), lore,
                     List.of("PLRS:" + row.uuid()), "");
             mi.ownerUuid(row.uuid().toString());
+            mi.ownerName(row.name());
             out.add(mi);
         }
         return out;
@@ -2373,12 +2426,222 @@ public class MenuManager implements Listener {
         render(p, om.menu, om.ctx, om.page, om.role, om.kind);
     }
 
+    /** Меню «Территория» (/region list и кнопка в главном меню): все регионы
+     *  ТЕКУЩЕГО мира игрока (кроме banned/__global__), роль-фильтр ctx _mrrole
+     *  (all|owned|membered), сортировка ctx _mrsort (near|far|az|za|largest).
+     *  Регион, в котором стоит игрок, всегда первым. */
+    public boolean openMyRegions(Player p) {
+        Map<String, String> ctx = new HashMap<>();
+        ctx.put("world", p.getWorld().getName());
+        ctx.put("region", "");
+        ctx.put("player", p.getName());
+        ctx.put("role", "other");
+        ctx.put("_mrrole", "all");
+        ctx.put("_mrsort", "near");
+        return open(p, "myregions", ctx, 0, "other");
+    }
+
+    /** Лейбл текущей сортировки меню «Территория» для кнопки-переключателя. */
+    private String mrSortLabel(String sort) {
+        String label = plugin.lang().get("menu.mr-sort-" + sort);
+        return label == null || label.isEmpty() ? sort : label;
+    }
+
+    /** Лейбл текущего роль-фильтра меню «Территория». */
+    private String mrRoleLabel(String role) {
+        String label = plugin.lang().get("menu.mr-role-" + role);
+        return label == null || label.isEmpty() ? role : label;
+    }
+
+    /** Цикл сортировки «Территория»: ближайшие→дальние→A-Z→Z-A→самые большие.
+     *  Сообщение — в экшнбар (actionbar:N! в lang). */
+    private void cycleMyRegionsSort(Player p, OpenMenu om) {
+        String cur = om.ctx.getOrDefault("_mrsort", "near");
+        int idx = MR_SORT.indexOf(cur);
+        String next = MR_SORT.get((idx + 1) % MR_SORT.size());
+        om.ctx.put("_mrsort", next);
+        plugin.lang().send(p, "menu.mr-sort-changed", "sort", mrSortLabel(next));
+        render(p, om.menu, om.ctx, om.page, om.role, om.kind);
+    }
+
+    /** Цикл роль-фильтра «Территория»: все→владения→участие. */
+    private void cycleMyRegionsRole(Player p, OpenMenu om) {
+        String cur = om.ctx.getOrDefault("_mrrole", "all");
+        int idx = MR_ROLE.indexOf(cur);
+        String next = MR_ROLE.get((idx + 1) % MR_ROLE.size());
+        om.ctx.put("_mrrole", next);
+        plugin.lang().send(p, "menu.mr-role-changed", "role", mrRoleLabel(next));
+        render(p, om.menu, om.ctx, om.page, om.role, om.kind);
+    }
+
+    /** Кнопки меню «Территория»: по кнопке на регион ТЕКУЩЕГО мира игрока
+     *  (кроме banned/__global__). Цвет по роли: region-list.owner-color для
+     *  владений, member-color для участий, other-color для прочих. Регион, в
+     *  котором стоит игрок, — всегда первым. Клик = инфо-меню (@rinfo:мир:регион). */
+    private List<MenuItem> myRegionsItems(Menu menu, Player viewer, Map<String, String> ctx) {
+        String roleFilter = ctx.getOrDefault("_mrrole", "all");
+        String sort = ctx.getOrDefault("_mrsort", "near");
+        org.bukkit.World world = viewer.getWorld();
+        ProtectedRegion here = plugin.wg().current(viewer);
+        String hereId = here == null ? null : here.getId();
+
+        List<MyReg> list = new ArrayList<>();
+        for (ProtectedRegion r : plugin.wg().all(world)) {
+            String name = r.getId();
+            if (excludeFromSearch(name)) {
+                continue;
+            }
+            dev.qqregions.wg.Wg.RegionRole role = plugin.wg().role(r, viewer);
+            if (roleFilter.equals("owned") && role != dev.qqregions.wg.Wg.RegionRole.OWNER) {
+                continue;
+            }
+            if (roleFilter.equals("membered") && role != dev.qqregions.wg.Wg.RegionRole.MEMBER) {
+                continue;
+            }
+            RegionRow row = new RegionRow(world.getName(), name,
+                    plugin.wg().participants(r).size(), regionDist(viewer, world, r), regionArea(r));
+            list.add(new MyReg(row, role));
+        }
+        java.util.Comparator<MyReg> cmp = mrRegionCompare(sort);
+        if (roleFilter.equals("all")) {
+            // «Все»: владения → участия → прочие, внутри — выбранная сортировка.
+            cmp = java.util.Comparator.comparingInt((MyReg m) -> mrRoleGroup(m.role))
+                    .thenComparing(cmp);
+        }
+        list.sort(cmp);
+        // Текущий регион — всегда первым (если он есть в списке и не banned).
+        if (hereId != null) {
+            for (int i = 0; i < list.size(); i++) {
+                if (list.get(i).row.name.equalsIgnoreCase(hereId)) {
+                    if (i > 0) {
+                        list.add(0, list.remove(i));
+                    }
+                    break;
+                }
+            }
+        }
+        Menu.DynamicRegions dr = menu.dynamicRegions();
+        List<MenuItem> out = new ArrayList<>();
+        MenuItem proc = new MenuItem("STONE", 1, null, "", null, null, "");
+        for (MyReg mr : list) {
+            RegionRow row = mr.row;
+            String ownerColor = plugin.config().regionListOwnerColor();
+            String memberColor = plugin.config().regionListMemberColor();
+            String otherColor = plugin.config().regionListOtherColor();
+            String roleKey = mr.role == dev.qqregions.wg.Wg.RegionRole.OWNER ? "owner"
+                    : mr.role == dev.qqregions.wg.Wg.RegionRole.MEMBER ? "member" : "other";
+            String color = switch (roleKey) {
+                case "owner" -> ownerColor;
+                case "member" -> memberColor;
+                default -> otherColor;
+            };
+            Map<String, String> pc = new HashMap<>(ctx);
+            pc.put("region", row.name);
+            pc.put("world", row.world);
+            pc.put("role", roleKey);
+            pc.put("owner-color", ownerColor);
+            pc.put("member-color", memberColor);
+            pc.put("other-color", otherColor);
+            org.bukkit.World w = org.bukkit.Bukkit.getWorld(row.world);
+            ProtectedRegion r = w == null ? null : plugin.wg().byName(w, row.name);
+            pc.put("rp-world", row.world);
+            pc.put("rp-type", r == null ? "?" : r.getType().getName());
+            pc.put("rp-people", String.valueOf(row.people));
+            pc.put("rp-area", String.valueOf(row.area));
+            pc.put("rp-dist", row.dist < 0 ? plugin.lang().get("menu.rp-dist-none")
+                    : String.valueOf((int) Math.ceil(row.dist)));
+            pc.put("mr-role", plugin.lang().get(roleKey.equals("other")
+                    ? "menu.role-none" : "menu.role-" + roleKey));
+
+            // Шаблон кнопки: владения — dynamic-regions.owner, участия — .member,
+            // прочие — .default (fallback); иначе хардкод.
+            Menu.RegionTemplate tpl = null;
+            if (dr != null) {
+                tpl = switch (roleKey) {
+                    case "owner" -> dr.owner;
+                    case "member" -> dr.member;
+                    default -> dr.fallback;
+                };
+                if (tpl == null) {
+                    tpl = dr.fallback;
+                }
+            }
+            String material;
+            String name;
+            List<String> lore;
+            List<String> cmds;
+            if (tpl != null) {
+                material = tpl.material == null || tpl.material.isEmpty()
+                        ? "COMPASS" : proc.process(plugin, viewer, pc, tpl.material);
+                String nm = tpl.name == null || tpl.name.isEmpty() ? color + "{region}" : tpl.name;
+                name = proc.process(plugin, viewer, pc, nm);
+                lore = (tpl.lore == null || tpl.lore.isEmpty())
+                        ? defaultRegionLore(proc, viewer, pc)
+                        : processList(proc, viewer, pc, tpl.lore);
+                cmds = (tpl.commands == null || tpl.commands.isEmpty())
+                        ? List.of("@rinfo:" + row.world + ":" + row.name)
+                        : processList(proc, viewer, pc, tpl.commands);
+            } else {
+                material = "COMPASS";
+                name = proc.process(plugin, viewer, pc, color + row.name);
+                lore = defaultRegionLore(proc, viewer, pc);
+                cmds = List.of("@rinfo:" + row.world + ":" + row.name);
+            }
+            out.add(new MenuItem(material, 1, null, name, lore, cmds, ""));
+        }
+        return out;
+    }
+
+    /** Порядковый блок роли для группировки «Все»: владения→участие→прочие. */
+    private static int mrRoleGroup(dev.qqregions.wg.Wg.RegionRole role) {
+        return role == dev.qqregions.wg.Wg.RegionRole.OWNER ? 0
+                : role == dev.qqregions.wg.Wg.RegionRole.MEMBER ? 1 : 2;
+    }
+
+    /** Компаратор сортировки регионов меню «Территория» по режиму. */
+    private static java.util.Comparator<MyReg> mrRegionCompare(String sort) {
+        return switch (sort) {
+            case "far" -> (a, b) -> Double.compare(b.row.dist, a.row.dist);
+            case "az" -> (a, b) -> String.CASE_INSENSITIVE_ORDER.compare(a.row.name, b.row.name);
+            case "za" -> (a, b) -> String.CASE_INSENSITIVE_ORDER.compare(b.row.name, a.row.name);
+            case "largest" -> (a, b) -> Long.compare(b.row.area, a.row.area);
+            default -> (a, b) -> Double.compare(a.row.dist, b.row.dist);
+        };
+    }
+
+    /** Обработать список строк-шаблонов (подстановки {..} + PAPI). */
+    private List<String> processList(MenuItem proc, Player viewer, Map<String, String> pc,
+                                     List<String> in) {
+        List<String> out = new ArrayList<>(in.size());
+        for (String s : in) {
+            out.add(proc.process(plugin, viewer, pc, s));
+        }
+        return out;
+    }
+
+    /** Лор кнопки региона по умолчанию (без dynamic-regions): строки из lang. */
+    private List<String> defaultRegionLore(MenuItem proc, Player viewer, Map<String, String> pc) {
+        List<String> lore = new ArrayList<>();
+        lore.add(proc.process(plugin, viewer, pc, plugin.lang().get("menu.rp-world-line")));
+        lore.add(proc.process(plugin, viewer, pc, plugin.lang().get("menu.rp-type-line")));
+        lore.add(proc.process(plugin, viewer, pc, plugin.lang().get("menu.rp-people-line")));
+        lore.add(proc.process(plugin, viewer, pc, plugin.lang().get("menu.rp-area-line")));
+        lore.add(proc.process(plugin, viewer, pc, plugin.lang().get("menu.rp-dist-line")));
+        lore.add(proc.process(plugin, viewer, pc, plugin.lang().get("menu.mr-role-line")));
+        lore.add(proc.process(plugin, viewer, pc, plugin.lang().get("menu.rp-click")));
+        return lore;
+    }
+
     /** Цветной список режимов сортировки для кнопки-фильтра: текущий — &a,
      *  остальные — &7, по одному на строку. Ключи lang: menu.<prefix>-<режим>. */
     private String sortPickList(String prefix, String current) {
         List<String> order;
         if (prefix.startsWith("market")) {
             order = MARKET_SORT;
+        } else if (prefix.startsWith("mr-role")) {
+            order = MR_ROLE;
+        } else if (prefix.startsWith("mr-sort")) {
+            order = MR_SORT;
         } else if (prefix.startsWith("rp-")) {
             order = REGION_SORT;
         } else {
@@ -2476,6 +2739,10 @@ public class MenuManager implements Listener {
 
     /** Строка выбора территории в меню выбора. */
     private record RegionRow(String world, String name, int people, double dist, long area) {
+    }
+
+    /** Регион игрока в меню «Территория»: строка + роль игрока в нём. */
+    private record MyReg(RegionRow row, dev.qqregions.wg.Wg.RegionRole role) {
     }
 
     /** Строка игрока для меню поиска игроков. */
@@ -3337,9 +3604,11 @@ public class MenuManager implements Listener {
         final Map<Integer, MenuItem> slotMap;
         final String role;
         final int page;
-        final int maxPages;
+        int maxPages;
         final Kind kind;
-        /** Тики до следующего автообновления (сбрасываются кликом по кнопке). */
+        /** Последний отрисованный заголовок окна (для «мягкого» обновления). */
+        String lastTitle;
+        /** Тиков до следующего автообновления. */
         int ticks;
         /** Время последней реальной перерисовки (ms) — для дебаунса кликов. */
         long lastRenderAt;

@@ -98,17 +98,21 @@ Everywhere below, `/region` means any alias.
 /region select
 ```
 
-The player gets hotbar buttons: **"Create region"**, **"Point 1"**,
-**"Point 2"**, **"Select area"**, **"Reset selection"**, **"Cancel"**.
-Button slots are configured in `config.yml` (`interactive.buttons.<id>.slot`).
-The session saves the player's inventory and restores it on exit.
+The player gets hotbar buttons: **"Create region"**, **"Points (LMB=1,
+RMB=2)"**, **"Axe (//pos1|2)"**, **"Select area"**, **"Cancel"**.
+Button slots are configured in `config.yml` (`interactive.buttons.<id>.slot`;
+`slot: -1` hides the button). The session saves the player's inventory and
+restores it on exit.
 
 ![Interactive selection](docs/screenshots/02.png)
 
 - **LMB / RMB** with the button in hand — perform the button action (both in
   the air and on a block);
-- **the "Point 1/2" button** — quick point placement by line of sight (up to 300
-  blocks), otherwise at the player's position;
+- **the "Points" button** — quick placement of both points by line of sight
+  (up to 1000 blocks, `interactive.select-point-max-distance`), otherwise at
+  the player's position; **LMB — point 1, RMB — point 2** (like `//hpos1|2`);
+- **the "Axe" button** — sets a point on the block you clicked (the block next
+  to the player); **LMB — point 1, RMB — point 2** (like `//pos1|2`);
 - **LMB / RMB** with an empty hand — switch the active point (1 or 2);
 - **scroll wheel or keys 4/6** — move the point (in select mode the chosen
   slot is always held in the center — `interactive.select-center-slot`,
@@ -549,9 +553,9 @@ is highlighted in green in the "Sort" button lore.
 
 The **"Create territory"** button (slot 31 of the main menu, `@select`)
 enables interactive selection — like `/region select` without arguments:
-the menu closes, hotbar buttons are placed: "Point 1" / "Point 2"
-(click — place a point, mouse wheel — move the active one), "Create"
-(typing the name), "Reset" and "Cancel".
+the menu closes, hotbar buttons are placed: "Points" (LMB — point 1,
+RMB — point 2), "Axe" (on the clicked block, like `//pos1|2`),
+"Select with the wheel", "Create" (typing the name) and "Cancel".
 
 ### 6.2 Flags menu
 

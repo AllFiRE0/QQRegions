@@ -30,6 +30,14 @@ general:
   usage: "{qqregions_prefix}&7Usage: &f/{usage}"
 
 # Command syntax templates (inserted into general.usage after the command name).
+# Protection from third-party selection tools (WorldEdit / WorldGuard).
+compat:
+  tool-unbound: "{qqregions_prefix}&8WorldEdit tool disabled &7(use &f/{alias} select&8)."
+  tool-blocked: "{qqregions_prefix}&8This tool is disabled &7(use &f/{alias} select&8)."
+  material-blocked: "{qqregions_prefix}&8This item is disabled &7(use &f/{alias} select&8)."
+  command-overridden: "{qqregions_prefix}&7Command &f{command} &7was replaced with QQRegions selection."
+
+# Command syntax templates (inserted into general.usage after the command name).
 usage:
   create: "create <name>"
   add: "add [member|owner] <nick> [territory]"
@@ -105,6 +113,24 @@ select:
     - "&7otherwise — the player position."
     - ""
     - "&6LMB&8/&6RMB &7with the button in hand — set."
+  button-point: "<gradient:#ffa500:#ff6a00>Points (LMB = 1, RMB = 2)</gradient>"
+  button-point-lore:
+    - "&7One button for both points, like &f//hpos1|2&7:"
+    - "&6LMB &7— &6point 1&7, &6RMB &7— &2point 2&7."
+    - ""
+    - "&7The block aimed at is used (up to &f1000 &7blocks),"
+    - "&7otherwise — the player position."
+    - ""
+    - "&6LMB&8/&6RMB &7— set."
+  button-axe: "<gradient:#b4785a:#7a4a33>Axe (//pos1|2)</gradient>"
+  button-axe-lore:
+    - "&7Axe like in WorldGuard:"
+    - "&6LMB &7— &6point 1&7, &6RMB &7— &2point 2&7."
+    - ""
+    - "&7The point is set on the block"
+    - "&7you clicked (the block next to the player)."
+    - ""
+    - "&6Click &7on a block — set."
   button-select: "<gradient:#ffe600:#ffb300>Select with the mouse wheel</gradient>"
   button-select-lore:
     - "&7Select an area for the territory using"
@@ -241,6 +267,8 @@ help:
       desc: "Delete a territory you own"
     - usage: "info [name]"
       desc: "Information about a territory"
+    - usage: "list"
+      desc: "My territories: owned and member"
     - usage: "add [member|owner] <nick> [territory]"
       desc: "Add a player to a territory"
     - usage: "remove [member|owner] <nick> [territory]"
@@ -275,6 +303,10 @@ help:
       desc: "Rent a territory from a public listing"
     - usage: "market"
       desc: "Open the market menu"
+    - usage: "visible cleanup"
+      desc: "Remove leftover highlight blocks from old builds (admin)."
+    - usage: "help"
+      desc: "This command reference."
     - usage: "reload"
       desc: "Admin-only access."
 
@@ -535,6 +567,21 @@ menu:
   rp-dist-line: "&7Distance: &f{rp-dist} &7blocks"
   rp-dist-none: "&7—"
   rp-click: "&6LMB &7— territory information"
+  # --- My territories (myregions, /region list) ---
+  mr-sort-all: "All (owned first)"
+  mr-sort-owned: "Owned only"
+  mr-sort-membered: "Member only"
+  mr-sort-az: "Name: &fA&8-&7Z"
+  mr-sort-za: "Name: &7Z&8-&fA"
+  mr-sort-near: "Nearest"
+  mr-sort-far: "Farthest"
+  mr-sort-largest: "Largest"
+  mr-role-all: "All"
+  mr-role-owned: "Owned only"
+  mr-role-membered: "Member only"
+  mr-role-changed: "actionbar:3!&7Role: &f{role}"
+  mr-sort-changed: "actionbar:3!&7Sort: &f{sort}"
+  mr-role-line: "&7Role: &f{mr-role}"
   # --- Raid button in the info menu (empty value without clan data) ---
   raid-empty: "&7—"
 

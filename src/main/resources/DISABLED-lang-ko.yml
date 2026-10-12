@@ -29,6 +29,13 @@ general:
   usage: "{qqregions_prefix}&7사용법: &f/{usage}"
 
 # 명령 구문 템플릿 (명령 이름 뒤의 general.usage에 삽입됨).
+# 외부 선택 도구(WorldEdit / WorldGuard) 차단 안내
+compat:
+  tool-unbound: "{qqregions_prefix}&8WorldEdit 도구가 비활성화되었습니다 &7(&f/{alias} select &7사용)"
+  tool-blocked: "{qqregions_prefix}&8이 도구는 비활성화되었습니다 &7(&f/{alias} select &7사용)"
+  material-blocked: "{qqregions_prefix}&8이 아이템은 비활성화되었습니다 &7(&f/{alias} select &7사용)"
+  command-overridden: "{qqregions_prefix}&7명령 &f{command} &7이(가) QQRegions 선택으로 대체되었습니다."
+
 usage:
   create: "create <이름>"
   add: "add [member|owner] <닉네임> [지역]"
@@ -104,6 +111,24 @@ select:
     - "&7아니면 — 플레이어 위치."
     - ""
     - "&6좌클릭&8/&6우클릭 &7버튼을 든 상태 — 설정."
+  button-point: "<gradient:#ffa500:#ff6a00>지점 (좌클릭 = 1, 우클릭 = 2)</gradient>"
+  button-point-lore:
+    - "&7두 지점을 한 버튼으로, &f//hpos1|2&7 처럼:"
+    - "&6좌클릭 &7— &6지점 1&7, &6우클릭 &7— &2지점 2&7."
+    - ""
+    - "&7십자선이 가리키는 블록 기준 (&f1000 &7블록까지),"
+    - "&7아니면 — 플레이어 위치."
+    - ""
+    - "&6좌클릭&8/&6우클릭 &7— 설정."
+  button-axe: "<gradient:#b4785a:#7a4a33>도끼 (//pos1|2)</gradient>"
+  button-axe-lore:
+    - "&7WorldGuard 의 도끼처럼:"
+    - "&6좌클릭 &7— &6지점 1&7, &6우클릭 &7— &2지점 2&7."
+    - ""
+    - "&7클릭한 블록에 지점을 설정합니다"
+    - "&7(플레이어 옆의 블록)."
+    - ""
+    - "&6블록 클릭 &7— 설정."
   button-select: "<gradient:#ffe600:#ffb300>마우스 휠로 선택</gradient>"
   button-select-lore:
     - "&7마우스 휠 또는 버튼 &f4&8/&f6 으로 지역을 선택합니다."
@@ -238,6 +263,8 @@ help:
       desc: "소유한 지역 삭제"
     - usage: "info [이름]"
       desc: "지역 정보"
+    - usage: "list"
+      desc: "내 영역: 소유 및 참여"
     - usage: "add [member|owner] <닉네임> [지역]"
       desc: "지역에 플레이어 추가"
     - usage: "remove [member|owner] <닉네임> [지역]"
@@ -272,6 +299,10 @@ help:
       desc: "공개 등록에서 지역 임대"
     - usage: "market"
       desc: "시장 메뉴 열기"
+    - usage: "visible cleanup"
+      desc: "이전 버전에서 남은 하이라이트 블록 제거 (관리자)."
+    - usage: "help"
+      desc: "이 명령어 도움말."
     - usage: "reload"
       desc: "관리자 전용."
 
@@ -430,15 +461,15 @@ menu:
   # 시장 탭 제목: "모든 등록" 및 "내 등록".
   market-title-all: "&7지역 시장"
   market-title-mine: "&6내 등록"
-  market-tab-switch-mine: "actionbar:2!&7"내 등록" 탭이 열렸습니다."
-  market-tab-switch-all: "actionbar:2!&7"모든 등록" 탭이 열렸습니다."
+  market-tab-switch-mine: "actionbar:2!&7\"내 등록\" 탭이 열렸습니다."
+  market-tab-switch-all: "actionbar:2!&7\"모든 등록\" 탭이 열렸습니다."
   # 시장 등록의 정렬 ("정렬" 버튼, @sort).
   market-sort-name-az: "이름: &fA&8-&7Z"
   market-sort-name-za: "이름: &7Z&8-&fA"
   market-sort-price-asc: "가격 &f오름차순"
   market-sort-price-desc: "가격 &7내림차순"
   market-sort-default: "&8기본값"
-  own-only: "{qqregions_prefix}&7이 작업은 "내 등록" 탭에서만 할 수 있습니다."
+  own-only: "{qqregions_prefix}&7이 작업은 \"내 등록\" 탭에서만 할 수 있습니다."
   market-teleported: "{qqregions_prefix}&7#59806f{region}&7 (으)로 이동되었습니다."
   market-teleport-disabled: "{qqregions_prefix}&8서버에서 등록에서 지역으로 텔레포트를 비활성화했습니다."
   # 임대 기간 입력 프롬프트 (임차인이 채팅에 입력), 형식: 1m/1h/1d/1w/1mo/1y.
@@ -531,6 +562,21 @@ menu:
   rp-dist-line: "&7거리: &f{rp-dist} &7블록"
   rp-dist-none: "&7—"
   rp-click: "&6좌클릭 &7— 지역 정보"
+  # --- 내 영역 (myregions, /region list) ---
+  mr-sort-all: "전체 (소유 먼저)"
+  mr-sort-owned: "소유만"
+  mr-sort-membered: "참여만"
+  mr-sort-az: "이름: &fA&8-&7Z"
+  mr-sort-za: "이름: &7Z&8-&fA"
+  mr-sort-near: "가까운 순"
+  mr-sort-far: "먼 순"
+  mr-sort-largest: "가장 큰"
+  mr-role-all: "전체"
+  mr-role-owned: "소유만"
+  mr-role-membered: "참여만"
+  mr-role-changed: "actionbar:3!&7역할: &f{role}"
+  mr-sort-changed: "actionbar:3!&7정렬: &f{sort}"
+  mr-role-line: "&7역할: &f{mr-role}"
   # --- 정보 메뉴의 공성 버튼 (클랜 데이터 없음 시 빈 값) ---
   raid-empty: "&7—"
 

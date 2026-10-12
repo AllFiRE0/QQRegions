@@ -30,6 +30,14 @@ general:
   usage: "{qqregions_prefix}&7Использование: &f/{usage}"
 
 # Шаблоны синтаксиса команд (подставляются в general.usage после имени команды).
+# Защита от чужих инструментов выделения (WorldEdit / WorldGuard).
+compat:
+  tool-unbound: "{qqregions_prefix}&8Инструмент WorldEdit отключён &7(используйте &f/{alias} select&8)."
+  tool-blocked: "{qqregions_prefix}&8Этот инструмент отключён &7(используйте &f/{alias} select&8)."
+  material-blocked: "{qqregions_prefix}&8Этот предмет отключён &7(используйте &f/{alias} select&8)."
+  command-overridden: "{qqregions_prefix}&7Команда &f{command} &7заменена на выделение QQRegions."
+
+# Шаблоны синтаксиса команд (подставляются в general.usage после имени команды).
 usage:
   create: "create <название>"
   add: "add [member|owner] <ник> [территория]"
@@ -69,7 +77,7 @@ select:
   interactive-select-mode: ""
   #interactive-select-mode: "{qqregions_prefix}&7Режим выделения области. Активная точка: &f{point}&7."
   interactive-help: "&#bd8c8c ознакомьтесь с названиями и описанием кнопок!"
-  #interactive-help: "&7&6ПКМ&8&6ЛКМ — (&fсоздать&7, &fточка 1&7, &fточка 2&7, &fвыделить&7, &fсброс&7, &fотмена&7)."
+  #interactive-help: "&7&6ПКМ&8&6ЛКМ — (&fсоздать&7, &fточки&7, &fтопор&7, &fвыделить&7, &fсброс&7, &fотмена&7)."
   interactive-off: "{qqregions_prefix}&7Режим выделения выключен."
   interactive-on-fail: "{qqregions_prefix}&7Не удалось сохранить инвентарь — редактирование отменено."
   inventory-restored: "{qqregions_prefix}&7Инвентарь восстановлен после аварийного выхода."
@@ -105,12 +113,25 @@ select:
     - "&7иначе — позиция игрока."
     - ""
     - "&6ЛКМ&8/&6ПКМ &7кнопкой в руке — установить."
+  button-point: "<gradient:#ffa500:#ff6a00>Выбрать точки удаленно</gradient>"
+  button-point-lore:
+    - "&7Чтобы выделить область, посмотрите"
+    - "&7на нужный блок и нажмите:"
+    - "&6ЛКМ &7— &6точка 1"
+    - "&6ПКМ &7— &2точка 2&7."
+    - ""
+  button-axe: "<gradient:#b4785a:#7a4a33>Выделить точки рядом</gradient>"
+  button-axe-lore:
+    - "&7Чтобы выделить область:"
+    - "&6ЛКМ &7по блоку — &6точка 1"
+    - "&6ПКМ &7по блоку — &2точка 2&7."
+    - ""
   button-select: "<gradient:#ffe600:#ffb300>Выделение колесом мыши</gradient>"
   button-select-lore:
     - "&7Выделите область для территории с помощью"
     - "&7колеса мыши или клавишами &f4&8/&f6."
     - ""
-    - "&6ЛКМ &7пустой рукой — сменить точку"
+    - "&6ЛКМ &7— сменить точку"
     - "&7выделения на &61 &7или &22&7."
     - "&cShift &8+ &6ЛКМ &7— подтвердить"
     - "&7выделение обеих точек и перейти"
@@ -121,17 +142,17 @@ select:
     - ""
     - "&8Смотрите в нужную сторону и перемещайте"
     - "&8выбраную точку колесом мыши"
+    - ""
   button-reset: "<gradient:#ffa500:#ff6a00>Сброс выделения</gradient>"
   button-reset-lore:
-    - "&7Сбросить выделеную область."
+    - "&7Нажмите чтобы сбросить"
+    - "&7выделеные точки"
     - ""
-    - "&6ЛКМ&8/&6ПКМ &7— сбросить."
   button-cancel: "<gradient:#ff5555:#ff0000>Отмена</gradient>"
   button-cancel-lore:
-    - "&7Выйти из режима выделения"
-    - "&7и вернуть инвентарь."
+    - "&7Нажмите чтобы выйти"
+    - "&7из режима выделения"
     - ""
-    - "&6ЛКМ&8/&6ПКМ &7— выйти."
   point-pane-1: "#b34b00Точка 1"
   point-pane-2: "#004d1fТочка 2"
   point-pane-1-lore:
@@ -241,6 +262,8 @@ help:
       desc: "Удалить территорию, которым вы владеете"
     - usage: "info [название]"
       desc: "Информация о территории"
+    - usage: "list"
+      desc: "Мои территории: владения и участие"
     - usage: "add [member|owner] <ник> [территория]"
       desc: "Добавить игрока в территорию"
     - usage: "remove [member|owner] <ник> [территория]"
@@ -275,6 +298,10 @@ help:
       desc: "Арендовать территорию с публичного объявления"
     - usage: "market"
       desc: "Открыть меню рынка"
+    - usage: "visible cleanup"
+      desc: "Убрать блоки подсветки, оставшиеся от старых сборок (админ)."
+    - usage: "help"
+      desc: "Эта справка по командам."
     - usage: "reload"
       desc: "Доступ только администратору."
 
@@ -535,6 +562,21 @@ menu:
   rp-dist-line: "&7Расстояние: &f{rp-dist} &7блоков"
   rp-dist-none: "&7—"
   rp-click: "&6ЛКМ &7— информация о территории"
+  # --- Мои территории (myregions, /region list) ---
+  mr-sort-all: "Все (сначала владения)"
+  mr-sort-owned: "Только владения"
+  mr-sort-membered: "Только участие"
+  mr-sort-az: "Название: &fA&8-&7Z"
+  mr-sort-za: "Название: &7Z&8-&fA"
+  mr-sort-near: "Ближайшие"
+  mr-sort-far: "Самые дальние"
+  mr-sort-largest: "Самые большие"
+  mr-role-all: "Все"
+  mr-role-owned: "Только владения"
+  mr-role-membered: "Только участие"
+  mr-role-changed: "actionbar:3!&7Роль: &f{role}"
+  mr-sort-changed: "actionbar:3!&7Сортировка: &f{sort}"
+  mr-role-line: "&7Роль: &f{mr-role}"
   # --- Рейд-кнопка в инфо-меню (пустое значение без данных о клане) ---
   raid-empty: "&7—"
 

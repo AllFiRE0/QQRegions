@@ -100,18 +100,21 @@ Weiter unten steht `/region` für jeden beliebigen Alias.
 /region select
 ```
 
-Der Spieler erhält Hotbar-Buttons: **„Region erstellen“**, **„Punkt 1“**,
-**„Punkt 2“**, **„Bereich auswählen“**, **„Auswahl zurücksetzen“**, **„Abbrechen“**.
-Die Button-Slots werden in `config.yml` (`interactive.buttons.<id>.slot`)
-konfiguriert. Die Sitzung speichert das Inventar des Spielers und stellt es
-beim Verlassen wieder her.
+Der Spieler erhält Hotbar-Buttons: **„Region erstellen“**, **„Punkte (LMB=1,
+RMB=2)“**, **„Axt (//pos1|2)“**, **„Bereich auswählen“**, **„Abbrechen“**.
+Die Button-Slots werden in `config.yml` (`interactive.buttons.<id>.slot`;
+`slot: -1` blendet den Button aus) konfiguriert. Die Sitzung speichert das
+Inventar des Spielers und stellt es beim Verlassen wieder her.
 
 ![Interaktive Auswahl](docs/screenshots/02.png)
 
 - **LMB / RMB** mit dem Button in der Hand — Button-Aktion ausführen (in der
   Luft und auf Blöcken);
-- **der „Punkt 1/2“-Button** — schnelle Punktsetzung per Sichtlinie (bis zu 300
-  Blöcke), sonst an der Spielerposition;
+- **der „Punkte“-Button** — schnelle Punktsetzung für beide Punkte per
+  Sichtlinie (bis zu 1000 Blöcke, `interactive.select-point-max-distance`),
+  sonst an der Spielerposition; **LMB — Punkt 1, RMB — Punkt 2** (wie `//hpos1|2`);
+- **der „Axt“-Button** — setzt einen Punkt auf den Block, auf den Sie geklickt
+  haben (Block neben dem Spieler); **LMB — Punkt 1, RMB — Punkt 2** (wie `//pos1|2`);
 - **LMB / RMB** mit leerer Hand — aktiven Punkt wechseln (1 oder 2);
 - **Mausrad oder Tasten 4/6** — Punkt verschieben (im Select-Modus bleibt der
   gewählte Slot immer zentriert — `interactive.select-center-slot`,
@@ -557,9 +560,9 @@ markiert.
 
 Der **„Territorium erstellen“**-Button (Slot 31 des Hauptmenüs, `@select`)
 aktiviert die interaktive Auswahl — wie `/region select` ohne Argumente:
-Das Menü schließt, Hotbar-Buttons werden gelegt: „Punkt 1“ / „Punkt 2“
-(Klick — Punkt setzen, Mausrad — aktiven bewegen), „Erstellen“
-(Namenseingabe), „Zurücksetzen“ und „Abbrechen“.
+Das Menü schließt, Hotbar-Buttons werden gelegt: „Punkte“ (LMB — Punkt 1,
+RMB — Punkt 2), „Axt“ (auf dem angeklickten Block, wie `//pos1|2`),
+„Mit dem Rad auswählen“, „Erstellen“ (Namenseingabe) und „Abbrechen“.
 
 ### 6.2 Flag-Menü
 

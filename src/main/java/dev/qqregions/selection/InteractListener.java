@@ -3,6 +3,7 @@ package dev.qqregions.selection;
 import dev.qqregions.QQRegions;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.NamespacedKey;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -11,6 +12,7 @@ import org.bukkit.event.block.Action;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerAnimationType;
@@ -102,7 +104,7 @@ public class InteractListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler(priority = EventPriority.LOWEST)
     public void onInteract(PlayerInteractEvent e) {
         InteractSession s = session(e.getPlayer());
         if (s == null) {
@@ -113,7 +115,9 @@ public class InteractListener implements Listener {
                 || a == Action.LEFT_CLICK_BLOCK || a == Action.RIGHT_CLICK_BLOCK) {
             String id = buttonId(e.getPlayer().getInventory().getItemInMainHand());
             if (id != null) {
-                s.runButton(id);
+                boolean rightClick = a == Action.RIGHT_CLICK_AIR || a == Action.RIGHT_CLICK_BLOCK;
+                Block clicked = e.getClickedBlock();
+                s.runButton(id, rightClick, clicked);
             }
         }
         if (e.getHand() == EquipmentSlot.HAND) {
@@ -183,9 +187,14 @@ public class InteractListener implements Listener {
     // ---------- аварийные выходы из сессии ----------
 
     /** Урон от чего угодно (падение, лава, моб, PvP) — сессия закрывается,
-     * выделение сбрасывается и не отображается. */
+     * выделение сбрасывается и не отображается. Отключается ключом
+     * interactive.damage.cancel-session: false. Уже отменённый урон (например
+     * защитой protect-from-damage) сессию НЕ трогает. */
     @EventHandler
     public void onDamage(EntityDamageEvent e) {
+        if (!plugin.config().sessionCancelOnDamage() || e.isCancelled()) {
+            return;
+        }
         if (e.getEntity() instanceof Player p && plugin.selections().hasAny(p)) {
             plugin.dbg("session reset by damage to " + p.getName());
             plugin.selections().endSession(p);
@@ -193,14 +202,43 @@ public class InteractListener implements Listener {
     }
 
     /** Нанесён урон ДРУГОМУ ИГРОКУ — у атакующего сессия закрывается,
-     * выделение сбрасывается. */
-    @EventHandler
+     * выделение сбрасывается. Отключается тем же ключом
+     * interactive.damage.cancel-session. */
+    @EventHandler(ignoreCancelled = true)
     public void onDamageDealt(EntityDamageByEntityEvent e) {
+        if (!plugin.config().sessionCancelOnDamage()) {
+            return;
+        }
         if (e.getDamager() instanceof Player p
                 && e.getEntity() instanceof Player
                 && plugin.selections().hasAny(p)) {
             plugin.dbg("session reset by pvp: " + p.getName());
             plugin.selections().endSession(p);
+        }
+    }
+
+    /** interactive.damage.protect-from-damage: пока игрок в сессии выделения,
+     *  урон от мобов и других игроков не проходит (окружение — не трогаем). */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onProtectDamage(EntityDamageByEntityEvent e) {
+        if (!plugin.config().sessionProtectFromDamage()) {
+            return;
+        }
+        if (e.getEntity() instanceof Player p && plugin.selections().hasAny(p)) {
+            e.setCancelled(true);
+            plugin.dbg("session damage blocked for " + p.getName());
+        }
+    }
+
+    /** interactive.damage.protect-from-damage: мобы не нацеливаются на игрока
+     *  в режиме выделения (иначе они бы гнались за ним и били в спину). */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onTarget(EntityTargetLivingEntityEvent e) {
+        if (!plugin.config().sessionProtectFromDamage()) {
+            return;
+        }
+        if (e.getTarget() instanceof Player p && plugin.selections().hasAny(p)) {
+            e.setCancelled(true);
         }
     }
 

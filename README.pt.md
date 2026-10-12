@@ -98,17 +98,23 @@ Em todo lugar abaixo, o `/region` significa qualquer alias.
 /region select
 ```
 
-O jogador recebe botões na hotbar: **"Criar região"**, **"Ponto 1"**,
-**"Ponto 2"**, **"Selecionar área"**, **"Redefinir seleção"**, **"Cancelar"**.
-Os slots dos botões são configurados no `config.yml` (`interactive.buttons.<id>.slot`).
-A sessão salva o inventário do jogador e o restaura ao sair.
+O jogador recebe botões na hotbar: **"Criar região"**, **"Pontos (LMB=1,
+RMB=2)"**, **"Machado (//pos1|2)"**, **"Selecionar área"**, **"Cancelar"**.
+Os slots dos botões são configurados no `config.yml` (`interactive.buttons.<id>.slot`;
+`slot: -1` oculta o botão). A sessão salva o inventário do jogador e o restaura
+ao sair.
 
 ![Seleção interativa](docs/screenshots/02.png)
 
 - **Botão esquerdo / direito** com o botão na mão — executar a ação do botão
   (no ar e em blocos);
-- **o botão "Ponto 1/2"** — posição rápida do ponto pela linha de mira (até 300
-  blocos), caso contrário na posição do jogador;
+- **o botão "Pontos"** — posição rápida dos dois pontos pela linha de mira
+  (até 1000 blocos, `interactive.select-point-max-distance`), caso contrário
+  na posição do jogador; **botão esquerdo — ponto 1, botão direito — ponto 2**
+  (como `//hpos1|2`);
+- **o botão "Machado"** — define um ponto no bloco em que você clicou (o bloco
+  ao lado do jogador); **botão esquerdo — ponto 1, botão direito — ponto 2**
+  (como `//pos1|2`);
 - **botão esquerdo / direito** com a mão vazia — alternar o ponto ativo (1 ou 2);
 - **roda do mouse ou teclas 4/6** — mover o ponto (no modo select o slot
   escolhido fica sempre centralizado — `interactive.select-center-slot`,
@@ -549,9 +555,9 @@ fica destacado em verde no lore do botão "Ordenar".
 
 O botão **"Criar território"** (slot 31 do menu principal, `@select`)
 ativa a seleção interativa — como `/region select` sem argumentos:
-o menu fecha e botões são colocados na hotbar: "Ponto 1" / "Ponto 2"
-(clique — coloca o ponto, roda do mouse — move o ativo), "Criar"
-(digitar o nome), "Redefinir" e "Cancelar".
+o menu fecha e botões são colocados na hotbar: "Pontos" (botão esquerdo —
+ponto 1, botão direito — ponto 2), "Machado" (no bloco clicado, como `//pos1|2`),
+"Selecionar com a roda", "Criar" (digitar o nome) e "Cancelar".
 
 ### 6.2 Menu de flags
 

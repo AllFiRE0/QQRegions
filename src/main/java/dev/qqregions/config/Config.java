@@ -11,12 +11,14 @@ import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarStyle;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,11 +46,15 @@ public class Config {
     private int wheelShiftSpeed;
     private boolean invertWheel;
     private final Map<String, Material> buttonMaterials = new HashMap<>();
+    /** base64-текстура скина кнопки (необязательно). Если задана, кнопка
+     *  строится как головка игрока PLAYER_HEAD с этим скином вместо материала. */
+    private final Map<String, String> buttonTextures = new HashMap<>();
     /** Слот хотбара (0-8) для каждой кнопки сессии выделения. */
     private final Map<String, Integer> buttonSlots = new HashMap<>();
     private int selectCenterSlot = 4;
     private List<String> blockedCommands = new ArrayList<>();
     private boolean syncWorldEdit = true;
+    private WeCompatOptions compat = new WeCompatOptions(null);
     private boolean debug;
     /** Главное меню /region: кнопка «Назад» в слоте 0 (выкл. по умолчанию). */
     private boolean mainMenuBackEnabled = false;
@@ -72,6 +78,14 @@ public class Config {
     /** Максимальная дальность луча установки точки (команды /select point и кнопки
      *  Точка 1/2): дальше не берём блок, точка = позиция игрока. 1000 = дефолт. */
     private int pointMaxDistance = 1000;
+    /** interactive.damage.cancel-session: урон прерывает сессию выделения —
+     *  игрока выкидывает из выбора, инвентарь сессии убирается, выделение
+     *  сбрасывается. true = прежнее поведение. */
+    private boolean sessionCancelOnDamage = true;
+    /** interactive.damage.protect-from-damage: пока игрок в сессии выделения,
+     *  мобы не нацеливаются на него и не бьют, урон от других игроков не
+     *  проходит. Урон от окружения (падение/лава/голод) НЕ отменяется. */
+    private boolean sessionProtectFromDamage = false;
 
     private ParticleOptions particles;
     private BossBarOptions bossbar;
@@ -110,16 +124,70 @@ public class Config {
     /** player-search.texture-refresh-seconds: как часто перепроверять скин
      *  оффлайн-игрока у Mojang (0 = не перепроверять; по умолчанию 300 с). */
     private long playerSearchTextureRefreshMs = 300L * 1000L;
+    /** player-search.texture-parallel: сколько запросов скинов одновременно. */
+    private int playerSearchTextureParallel = 4;
+    /** player-search.texture-request-gap-ms: пауза между стартами запросов, мс. */
+    private long playerSearchTextureGapMs = 300L;
+    /** player-search.skinsrestorer: использовать локальное хранилище
+     *  SkinsRestorer как первый источник скинов голов (если плагин установлен). */
+    private boolean playerSearchSkinsRestorer = true;
+    /** player-search.name-lookup: для offline-UUID искать премиум-скин ПО НИКУ
+     *  (api.mojang.com -> sessionserver). Оффлайн-игрок получает скин своего
+     *  премиум-ника. false = по нику к Mojang не ходим. */
+    private boolean playerSearchNameLookup = true;
 
     private boolean placeholdersEnabled = true;
     private String ownersSeparator = ", ";
     private String membersSeparator = ", ";
     private String ownedSeparator = ", ";
     private String memberedSeparator = ", ";
+    /** region-list.owner-color / member-color / other-color: цвета названий
+     *  регионов в меню «Территория» (/region list) для владений, участий и
+     *  прочих (не владелец и не участник) соответственно. */
+    private String regionListOwnerColor = "&e";
+    private String regionListMemberColor = "&a";
+    private String regionListOtherColor = "&7";
 
     public Config(QQRegions plugin) {
         this.plugin = plugin;
         reload();
+    }
+
+    /**
+     * Дописать в config.yml на диске ключи, которых там нет, из дефолта jar —
+     * без перезаписи существующих значений и без сброса файла.
+     *
+     * <p>Зачем: {@link Yml#upgrade} обновляет файл только когда вырос
+     * {@code config-version}, а он может и не вырасти (у секции
+     * {@code compat.worldedit} версия файла не менялась). Тогда новые ключи
+     * жили бы только в коде: функционально работали бы на дефолтах, но в
+     * файле их не было бы и настроить их было бы нельзя. Слияние это чинит.
+     *
+     * <p>Комментарии и значения существующих ключей сохраняются
+     * ({@link Yml#savePreserving}); новые ключи дописываются значениями
+     * без комментариев — это осознанный размен.
+     */
+    private void mergeMissingFromJar() {
+        File file = new File(plugin.getDataFolder(), "config.yml");
+        if (!file.exists()) {
+            return;
+        }
+        try {
+            YamlConfiguration defs = Yml.jar(plugin, "config.yml");
+            if (defs == null) {
+                return;
+            }
+            int before = cfg.getKeys(true).size();
+            Yml.mergeDefaults(cfg, defs);
+            int added = cfg.getKeys(true).size() - before;
+            if (added > 0) {
+                Yml.savePreserving(file, cfg);
+                plugin.getLogger().info("config.yml: дописано отсутствующих ключей: " + added);
+            }
+        } catch (Throwable t) {
+            // Не критично: плагин обязан стартовать, даже если запись не удалась.
+            plugin.getLogger().warning("Не удалось дописать новые ключи в config.yml: " + t);
+        }
     }
 
     public void reload() {
@@ -135,6 +203,7 @@ public class Config {
             plugin.reloadConfig();
             cfg = plugin.getConfig();
         }
+        mergeMissingFromJar();
 
         commandName = cfg.getString("command.name", "region");
         aliases = new ArrayList<>(cfg.getStringList("command.aliases"));
@@ -151,6 +220,11 @@ public class Config {
         membersSeparator = ph == null ? ", " : ph.getString("members-separator", ", ");
         ownedSeparator = ph == null ? ", " : ph.getString("owned-separator", ", ");
         memberedSeparator = ph == null ? ", " : ph.getString("membered-separator", ", ");
+
+        ConfigurationSection rl = cfg.getConfigurationSection("region-list");
+        regionListOwnerColor = rl == null ? "&e" : rl.getString("owner-color", "&e");
+        regionListMemberColor = rl == null ? "&a" : rl.getString("member-color", "&a");
+        regionListOtherColor = rl == null ? "&7" : rl.getString("other-color", "&7");
 
         templates.clear();
         ConfigurationSection sec = cfg.getConfigurationSection("selection-templates");
@@ -171,6 +245,9 @@ public class Config {
         invertWheel = cfg.getBoolean("interactive.invert-wheel", false);
         blockedCommands = new ArrayList<>(lower(cfg.getStringList("interactive.blocked-commands")));
         syncWorldEdit = cfg.getBoolean("interactive.sync-worldedit", true);
+        sessionCancelOnDamage = cfg.getBoolean("interactive.damage.cancel-session", true);
+        sessionProtectFromDamage = cfg.getBoolean("interactive.damage.protect-from-damage", false);
+        compat = new WeCompatOptions(cfg.getConfigurationSection("compat.worldedit"));
         debug = cfg.getBoolean("debug", false);
         timeFmtTwoUnits = !"ONE".equalsIgnoreCase(cfg.getString("time-format.units", "TWO"));
 
@@ -191,6 +268,7 @@ public class Config {
         pointMaxDistance = Math.max(10, cfg.getInt("interactive.select-point-max-distance", 1000));
 
         buttonMaterials.clear();
+        buttonTextures.clear();
         buttonSlots.clear();
         ConfigurationSection btns = cfg.getConfigurationSection("interactive.buttons");
         if (btns != null) {
@@ -199,8 +277,12 @@ public class Config {
                 if (mat != null) {
                     buttonMaterials.put(key, Material.matchMaterial(mat));
                 }
+                String texture = btns.getString(key + ".texture");
+                if (texture != null && !texture.trim().isEmpty()) {
+                    buttonTextures.put(key, texture.trim());
+                }
                 int slot = btns.getInt(key + ".slot", -1);
-                if (slot >= 0 && slot <= 8) {
+                if (slot >= -1 && slot <= 8) {
                     buttonSlots.put(key, slot);
                 }
             }
@@ -253,6 +335,14 @@ public class Config {
 
         playerSearchTextureRefreshMs =
                 Math.max(0L, cfg.getLong("player-search.texture-refresh-seconds", 300L) * 1000L);
+        playerSearchTextureParallel =
+                Math.max(1, Math.min(10, cfg.getInt("player-search.texture-parallel", 4)));
+        playerSearchTextureGapMs =
+                Math.max(20L, cfg.getLong("player-search.texture-request-gap-ms", 300L));
+        playerSearchSkinsRestorer =
+                cfg.getBoolean("player-search.skinsrestorer", true);
+        playerSearchNameLookup =
+                cfg.getBoolean("player-search.name-lookup", true);
     }
 
     private static List<String> lower(List<String> in) {
@@ -303,6 +393,26 @@ public class Config {
         return memberedSeparator;
     }
 
+    public String regionListOwnerColor() {
+        return regionListOwnerColor;
+    }
+
+    public String regionListMemberColor() {
+        return regionListMemberColor;
+    }
+
+    public String regionListOtherColor() {
+        return regionListOtherColor;
+    }
+
+    public boolean sessionCancelOnDamage() {
+        return sessionCancelOnDamage;
+    }
+
+    public boolean sessionProtectFromDamage() {
+        return sessionProtectFromDamage;
+    }
+
     public Set<String> bannedRegions() {
         return bannedRegions;
     }
@@ -351,6 +461,11 @@ public class Config {
 
     public boolean syncWorldEdit() {
         return syncWorldEdit;
+    }
+
+    /** Настройки совместимости с внешними инструментами WE/WG (compat.worldedit). */
+    public WeCompatOptions compat() {
+        return compat;
     }
 
     public boolean mainMenuBackEnabled() {
@@ -448,7 +563,13 @@ public class Config {
         return m == null ? Material.BARRIER : m;
     }
 
-    /** Слот хотбара (0-8) кнопки сессии; дефолтная раскладка, если не задан. */
+    /** base64-текстура скина кнопки (null, если не задана — обычный материал). */
+    public String buttonTexture(String id) {
+        return buttonTextures.get(id);
+    }
+
+    /** Слот хотбара (0-8) кнопки сессии; -1 = кнопка скрыта.
+     *  Дефолтная раскладка, если слот не задан. */
     public int buttonSlot(String id) {
         Integer s = buttonSlots.get(id);
         if (s != null) {
@@ -459,6 +580,10 @@ public class Config {
                 return 0;
             case "point1":
                 return 1;
+            case "point":
+                return 1;
+            case "axe":
+                return 2;
             case "point2":
                 return 2;
             case "select":
@@ -550,6 +675,27 @@ public class Config {
         return playerSearchTextureRefreshMs;
     }
 
+    /** Сколько запросов скинов к Mojang может идти одновременно. */
+    public int playerSearchTextureParallel() {
+        return playerSearchTextureParallel;
+    }
+
+    /** Пауза между стартами запросов скинов, мс. */
+    public long playerSearchTextureGapMs() {
+        return playerSearchTextureGapMs;
+    }
+
+    /** Брать ли скины голов из локального хранилища SkinsRestorer (если он
+     *  установлен) — без сетевых запросов к Mojang. */
+    public boolean playerSearchSkinsRestorer() {
+        return playerSearchSkinsRestorer;
+    }
+
+    /** Искать ли премиум-скин offline-игрока ПО НИКУ (api.mojang.com). */
+    public boolean playerSearchNameLookup() {
+        return playerSearchNameLookup;
+    }
+
     /** Есть ли у игрока группа-шаблон прав (config.yml flag-groups), открывающая
      *  флаг. Право группы: qqregions.flags.group.<имя>. Несколько групп
      *  суммируются; флаг "<имя>": ["*"] открывает ВСЕ флаги. Отдельные права
@@ -569,6 +715,130 @@ public class Config {
     }
 
     // ---------------- вложенные опции ----------------
+
+    /**
+     * Совместимость с внешними инструментами WorldEdit/WorldGuard
+     * (config.yml → compat.worldedit). Три независимых механизма:
+     *
+     * 1) BLOCK — обезвреживание инструментов WE (топарь //wand и пр.) для
+     *    игроков без bypassPermission: инструмент ОТВЯЗЫВАЕТСЯ от предмета
+     *    (LocalSession.setTool(itemType, null)), поэтому предмет остаётся
+     *    обычным ванильным, а WorldEdit перестаёт видеть в нём инструмент.
+     *    Событие клика при этом НЕ отменяется — добыча/установка блоков
+     *    работает как обычно. Если отвязать не удалось (например, у сервера
+     *    задан WE default-tool) — клик отменяется как запасной вариант.
+     *    Для предметов из blocked-materials (инструменты других плагинов,
+     *    например «кожа» для просмотра региона) клик отменяется напрямую.
+     *
+     * 2) COMMAND_OVERRIDES — перехват команд WG/WE. Если игрок без bypass,
+     *    команда из списка отменяется и вместо неё выполняется наше действие
+     *    (@select — открыть меню выделения, @point1/@point2 — поставить точку).
+     *    С bypass команда уходит в WorldGuard/WorldEdit как обычно.
+     *
+     * 3) IMPORT — импорт выделения из WorldEdit/FAWE (топарь //wand) в наше
+     *    Selection, чтобы /rg create работал с чужим выделением.
+     */
+    public static class WeCompatOptions {
+
+        /** Право, с которым внешние инструменты остаются рабочими. */
+        public final String bypassPermission;
+        /** Материалы, клик по которым отменяется (инструменты сторонних плагинов). */
+        public final Set<Material> blockedMaterials;
+        /** true — обезвреживать инструменты WorldEdit (отвязка от предмета). */
+        public final boolean block;
+        /** true — перехватывать команды из commandOverrides. */
+        public final boolean overrideCommands;
+        /** Перехватываемые команды в нижнем регистре, без ведущего «/». */
+        public final List<String> commandOverrides;
+        /** true — читать выделение WorldEdit/FAWE и отдавать его как наше. */
+        public final boolean importSelection;
+        /** Право на импорт выделения WE (пусто = bypassPermission). */
+        public final String importPermission;
+        /** Период живой синхронизации выделения из WE, в тиках (0 = выключить). */
+        public final int importIntervalTicks;
+        /** true — писать игроку, что команда //wand заменена на нашу (громко, шумно). */
+        public final boolean notifyCommandOverridden;
+        /** true — писать игроку, что WE-инструмент отвязан (громко, шумно). */
+        public final boolean notifyToolUnbound;
+        /** true — писать игроку, что WE-инструмент пришлось отменить (важно: отладка). */
+        public final boolean notifyToolBlocked;
+        /** true — писать игроку об отмене клика по blocked-materials (важно: отладка). */
+        public final boolean notifyMaterialBlocked;
+
+        WeCompatOptions(ConfigurationSection s) {
+            if (s == null) {
+                bypassPermission = "qqregions.bypass.external-tools";
+                // По умолчанию пусто: источник «кожи» неизвестен, а отмена
+                // клика по материалу вслепую ломает другие плагины (магазины,
+                // предметы-инструменты). Добавляйте материал осознанно.
+                blockedMaterials = new LinkedHashSet<>();
+                block = true;
+                overrideCommands = true;
+                commandOverrides = new ArrayList<>();
+                commandOverrides.add("//wand");
+                importSelection = true;
+                importPermission = "";
+                importIntervalTicks = 20;
+                // Шумные «информационные» сообщения выключены по умолчанию,
+                // предупреждения об отмене — включены.
+                notifyCommandOverridden = false;
+                notifyToolUnbound = false;
+                notifyToolBlocked = true;
+                notifyMaterialBlocked = true;
+                return;
+            }
+            bypassPermission = s.getString("bypass-permission", "qqregions.bypass.external-tools");
+            blockedMaterials = new LinkedHashSet<>();
+            for (String raw : s.getStringList("blocked-materials")) {
+                Material m = Material.matchMaterial(raw == null ? "" : raw.trim().toUpperCase(java.util.Locale.ROOT));
+                if (m != null && m != Material.AIR) {
+                    blockedMaterials.add(m);
+                }
+            }
+            block = s.getBoolean("block-worldedit-tools", true);
+            overrideCommands = s.getBoolean("override-commands", true);
+            commandOverrides = new ArrayList<>();
+            for (String raw : lower(s.getStringList("command-overrides"))) {
+                String c = raw == null ? "" : raw.trim();
+                if (c.startsWith("/")) {
+                    c = c.substring(1);
+                }
+                if (!c.isEmpty()) {
+                    commandOverrides.add(c);
+                }
+            }
+            importSelection = s.getBoolean("import-selection", true);
+            String ip = s.getString("import-permission", "");
+            importPermission = ip == null || ip.trim().isEmpty() ? bypassPermission : ip.trim();
+            importIntervalTicks = Math.max(0, s.getInt("import-interval-ticks", 20));
+            notifyCommandOverridden = s.getBoolean("notify-command-overridden", false);
+            notifyToolUnbound = s.getBoolean("notify-tool-unbound", false);
+            notifyToolBlocked = s.getBoolean("notify-tool-blocked", true);
+            notifyMaterialBlocked = s.getBoolean("notify-material-blocked", true);
+        }
+
+        /** Есть ли право пользоваться внешними инструментами (с учётом админа). */
+        public boolean canUseExternalTools(org.bukkit.entity.Player p, boolean admin) {
+            if (bypassPermission == null || bypassPermission.isEmpty()) {
+                return true;
+            }
+            return admin || p.hasPermission(bypassPermission);
+        }
+
+        /** Команда из списка перехвата? cmd — без «/», в любом регистре. */
+        public boolean isOverridden(String cmd) {
+            if (!overrideCommands || cmd == null) {
+                return false;
+            }
+            String c = cmd.toLowerCase(java.util.Locale.ROOT);
+            return commandOverrides.contains(c);
+        }
+
+        /** Материал из списка блокировки клика? */
+        public boolean isBlockedMaterial(Material m) {
+            return m != null && blockedMaterials.contains(m);
+        }
+    }
 
     /** Группа-шаблон прав на флаги (config.yml flag-groups). Право
      *  qqregions.flags.group.<имя> открывает сразу весь список флагов —

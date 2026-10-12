@@ -29,6 +29,13 @@ general:
   usage: "{qqregions_prefix}&7用法: &f/{usage}"
 
 # 命令语法模板（在命令名后插入到 general.usage 中）。
+# 防止其他插件的范围选择工具 (WorldEdit / WorldGuard)
+compat:
+  tool-unbound: "{qqregions_prefix}&8已禁用 WorldEdit 工具 &7(请使用 &f/{alias} select&8)。"
+  tool-blocked: "{qqregions_prefix}&8该工具已被禁用 &7(请使用 &f/{alias} select&8)。"
+  material-blocked: "{qqregions_prefix}&8该物品已被禁用 &7(请使用 &f/{alias} select&8)。"
+  command-overridden: "{qqregions_prefix}&7命令 &f{command} &7已替换为 QQRegions 选区。"
+
 usage:
   create: "create <名称>"
   add: "add [member|owner] <昵称> [区域]"
@@ -104,6 +111,24 @@ select:
     - "&7否则 — 玩家位置。"
     - ""
     - "&6左键&8/&6右键 &7手持按钮 — 设置。"
+  button-point: "<gradient:#ffa500:#ff6a00>点位（左键 = 1，右键 = 2）</gradient>"
+  button-point-lore:
+    - "&7一个按钮定两个点，如 &f//hpos1|2&7："
+    - "&6左键 &7— &6点 1&7，&6右键 &7— &2点 2&7。"
+    - ""
+    - "&7取准星对准的方块（最多 &f1000 &7格），"
+    - "&7否则 — 玩家位置。"
+    - ""
+    - "&6左键&8/&6右键 &7— 设置。"
+  button-axe: "<gradient:#b4785a:#7a4a33>斧头（//pos1|2）</gradient>"
+  button-axe-lore:
+    - "&7如同 WorldGuard 的斧头："
+    - "&6左键 &7— &6点 1&7，&6右键 &7— &2点 2&7。"
+    - ""
+    - "&7点位设置在点击的方块上"
+    - "&7（玩家旁边的方块）。"
+    - ""
+    - "&6点击 &7方块 — 设置。"
   button-select: "<gradient:#ffe600:#ffb300>使用鼠标滚轮选择</gradient>"
   button-select-lore:
     - "&7使用鼠标滚轮或按键 &f4&8/&f6 选择区域。"
@@ -238,6 +263,8 @@ help:
       desc: "删除您拥有的区域"
     - usage: "info [名称]"
       desc: "区域信息"
+    - usage: "list"
+      desc: "我的领地：领地与参与"
     - usage: "add [member|owner] <昵称> [区域]"
       desc: "将玩家添加到区域"
     - usage: "remove [member|owner] <昵称> [区域]"
@@ -272,6 +299,10 @@ help:
       desc: "从公开挂牌租赁区域"
     - usage: "market"
       desc: "打开市场菜单"
+    - usage: "visible cleanup"
+      desc: "清除旧版本遗留的高亮方块（管理员）。"
+    - usage: "help"
+      desc: "本命令帮助。"
     - usage: "reload"
       desc: "仅限管理员访问。"
 
@@ -531,6 +562,21 @@ menu:
   rp-dist-line: "&7距离: &f{rp-dist} &7个方块"
   rp-dist-none: "&7—"
   rp-click: "&6左键 &7— 区域信息"
+  # --- 我的领地（myregions，/region list）---
+  mr-sort-all: "全部（领地优先）"
+  mr-sort-owned: "仅领地"
+  mr-sort-membered: "仅参与"
+  mr-sort-az: "名称: &fA&8-&7Z"
+  mr-sort-za: "名称: &7Z&8-&fA"
+  mr-sort-near: "最近"
+  mr-sort-far: "最远"
+  mr-sort-largest: "最大"
+  mr-role-all: "全部"
+  mr-role-owned: "仅领地"
+  mr-role-membered: "仅参与"
+  mr-role-changed: "actionbar:3!&7角色: &f{role}"
+  mr-sort-changed: "actionbar:3!&7排序: &f{sort}"
+  mr-role-line: "&7角色: &f{mr-role}"
   # --- 信息菜单中的突袭按钮（无氏族数据时为空值） ---
   raid-empty: "&7—"
 

@@ -1,0 +1,170 @@
+# ============================================================
+#  QQRegions — меню «Территория» (/region list и кнопка
+#  «Территория» в главном меню).
+#  По кнопке на каждый регион ТЕКУЩЕГО мира игрока (кроме banned из
+#  config.yml и __global__). Цвет по роли (region-list в config.yml):
+#  owner-color — владения, member-color — участия, other-color — прочие.
+#
+#  Роль-фильтр кнопкой «Роль» (@mrrole, {mr-role-list}):
+#    all      — все регионы
+#    owned    — только владения
+#    membered — только участие
+#
+#  Сортировка кнопкой «Сортировка» (@mrsort, {mr-sort-list}):
+#    near     — ближайшие к игроку (по умолчанию)
+#    far      — самые дальние
+#    az       — по названию A-Z
+#    za       — по названию Z-A
+#    largest  — самые большие (по площади)
+#  В режиме «все» регионы сгруппированы: владения → участия → прочие
+#  (внутри — выбранная сортировка). Регион, где стоит игрок, всегда #1.
+#
+#  Инфо в лоре кнопки: {rp-world} {rp-type} {rp-people}
+#  {rp-area} {rp-dist}, роль — {mr-role}.
+#  Содержимое кнопок задаётся секцией dynamic-regions ОТДЕЛЬНО для
+#  владений (owner), участий (member) и прочих (default): материал,
+#  название, лор, команды.
+#  Переменные: {region} {world} {player} {rp-*} {mr-role} {owner-color}
+#  {member-color} {other-color}, а также %PAPI%.
+#  Псевдокоманды: @page:prev/@page:next, @menu:<имя>, @mrsort, @mrrole,
+#  @rinfo:мир:территория, @back
+# ============================================================
+config-version: 3
+update_interval: 20   # перерисовка меню каждые N тиков; 0 = выключить автообновление
+
+Menus:
+  "default":
+    priority: 5
+    permission-group: ""
+    placeholder-group: ""
+    title: "&#000000Территория ({page}/{pages})"
+    size: 6
+    fill:
+      enabled: true
+      material: GRAY_STAINED_GLASS_PANE
+      name: " "
+      tooltip: false
+    buttons:
+      "back":
+        slot: 0
+        material: ARROW
+        name: "&eВернуться в {back-target}"
+        lore:
+          - "&7Вернуться в предыдущее меню"
+        commands:
+          - "@back"
+      "role":
+        slot: 3
+        material: NAME_TAG
+        name: "&eРоль"
+        lore:
+          - "{mr-role-list}"
+          - " "
+          - "&7Нажмите чтобы фильтровать"
+        commands:
+          - "@mrrole"
+      "sort":
+        slot: 4
+        material: HOPPER
+        name: "&eСортировка"
+        lore:
+          - "{mr-sort-list}"
+          - " "
+          - "&7Нажмите чтобы сортировать"
+        commands:
+          - "@mrsort"
+      "help":
+        slot: 8
+        material: BOOK
+        name: "&eСправка"
+        lore:
+          - "&7Выделение, территория, флаги,"
+          - "&7подсветка, рынок, аренда, рейды"
+        commands:
+          - "@menu:help"
+    menu-slots:
+      - 10
+      - 11
+      - 12
+      - 13
+      - 14
+      - 15
+      - 16
+      - 19
+      - 20
+      - 21
+      - 22
+      - 23
+      - 24
+      - 25
+      - 28
+      - 29
+      - 30
+      - 31
+      - 32
+      - 33
+      - 34
+    # --- Шаблоны кнопок регионов (разные для владений, участий и прочих) ---
+    # owner   — регионы, которыми игрок владеет;
+    # member  — регионы, где игрок только участник;
+    # default — прочие регионы (игрок не владелец и не участник) и запасной,
+    #           если owner/member не заданы.
+    # Для каждой роли можно задать material / name / lore / commands.
+    # enabled: false — вернуть одинаковые кнопки для всех.
+    dynamic-regions:
+      enabled: true
+      owner:
+        material: COMPASS
+        name: "{owner-color}{region}"
+        lore:
+          - "&7Вы: &f{mr-role}"
+          #- "&7Мир: &f{rp-world}"
+          #- "&7Тип: &f{rp-type}"
+          - "&7Участников: &f{rp-people}"
+          - "&7Площадь: &f{rp-area} &7блоков"
+          - "&7Расстояние: &f{rp-dist} &7блоков"
+          - ""
+          - "&6ЛКМ &7— информация о территории"
+        commands:
+          - "@rinfo:{world}:{region}"
+      member:
+        material: PAPER
+        name: "{member-color}{region}"
+        lore:
+          - "&7Вы: &f{mr-role}"
+          #- "&7Мир: &f{rp-world}"
+          #- "&7Тип: &f{rp-type}"
+          #- "&7Участников: &f{rp-people}"
+          - "&7Площадь: &f{rp-area} &7блоков"
+          - "&7Расстояние: &f{rp-dist} &7блоков"
+          - ""
+          - "&6ЛКМ &7— информация о территории"
+        commands:
+          - "@rinfo:{world}:{region}"
+      default:
+        material: MAP
+        name: "{other-color}{region}"
+        lore:
+          - "&7Вы: &f{mr-role}"
+          #- "&7Мир: &f{rp-world}"
+          #- "&7Тип: &f{rp-type}"
+          #- "&7Участников: &f{rp-people}"
+          #- "&7Площадь: &f{rp-area} &7блоков"
+          #- "&7Расстояние: &f{rp-dist} &7блоков"
+          - ""
+          - "&6ЛКМ &7— информация о территории"
+        commands:
+          - "@rinfo:{world}:{region}"
+    navigation:
+      prev:
+        material: ARROW
+        name: "&eНазад"
+        lore:
+          - "&7Предыдущая страница"
+        slot: 45
+      next:
+        material: ARROW
+        name: "&eВперёд"
+        lore:
+          - "&7Следующая страница"
+        slot: 53

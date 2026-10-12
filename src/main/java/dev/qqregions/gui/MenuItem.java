@@ -49,6 +49,9 @@ public class MenuItem {
     /** UUID игрока для PLAYER_HEAD: при сборке кнопки подставляется голова
      *  скина этого игрока (через SkullResolver — кэш, без спама к Mojang). */
     private String ownerUuid;
+    /** Ник игрока для PLAYER_HEAD — подсказка резолверу для источников скина
+     *  по нику (SkinsRestorer по нику, Mojang по нику для offline-UUID). */
+    private String ownerName;
     /** Base64-текстура кастомного скина для PLAYER_HEAD (одинаковая для всех;
      *  приоритетнее ownerUuid). */
     private String skinTexture;
@@ -154,6 +157,12 @@ public class MenuItem {
         return this;
     }
 
+    /** Задать ник игрока для PLAYER_HEAD (подсказка резолверу скинов по нику). */
+    public MenuItem ownerName(String ownerName) {
+        this.ownerName = ownerName;
+        return this;
+    }
+
     /** Поставить ОДИНАКОВУЮ кастомную текстуру скина головы для всех кнопок
      *  (для PLAYER_HEAD; приоритетнее ownerUuid). */
     public MenuItem skinTexture(String base64) {
@@ -186,16 +195,17 @@ public class MenuItem {
 
         // головы (синтаксис DeluxeMenus)
         if (key.startsWith("head-")) {
-            return buildHead(plugin, player, ctx, uuidForName(raw.substring(5).trim()), null);
+            String hn = raw.substring(5).trim();
+            return buildHead(plugin, player, ctx, uuidForName(hn), hn, null);
         }
         if (key.startsWith("basehead-")) {
-            return buildHead(plugin, player, ctx, null, raw.substring(9).trim());
+            return buildHead(plugin, player, ctx, null, null, raw.substring(9).trim());
         }
         if (key.startsWith("texture-")) {
-            return buildHead(plugin, player, ctx, null, textureIdToBase64(raw.substring(8).trim()));
+            return buildHead(plugin, player, ctx, null, null, textureIdToBase64(raw.substring(8).trim()));
         }
         if (key.startsWith("hdb-")) {
-            return buildHead(plugin, player, ctx, null, hdbBase64(plugin, raw.substring(4).trim()));
+            return buildHead(plugin, player, ctx, null, null, hdbBase64(plugin, raw.substring(4).trim()));
         }
 
         // собственная форма "PLAYER_HEAD:<uuid>" и обычный PLAYER_HEAD:
@@ -215,7 +225,7 @@ public class MenuItem {
                     // невалидный UUID — без скина
                 }
             }
-            return buildHead(plugin, player, ctx, uuid,
+            return buildHead(plugin, player, ctx, uuid, ownerName,
                     skinTexture == null || skinTexture.isEmpty() ? null : skinTexture);
         }
 
@@ -229,15 +239,16 @@ public class MenuItem {
     }
 
     /** Одинаковая сборка любой кнопки-головы: скин по UUID (резолвер/кэш),
-     *  поверх — кастомная Base64-текстура (при заданной), затем имя/лор. */
+     *  поверх — кастомная Base64-текстура (при заданной), затем имя/лор.
+     *  name — подсказка-ник для источников скина по нику (может быть null). */
     private ItemStack buildHead(QQRegions plugin, Player player, Map<String, String> ctx,
-                                UUID uuid, String base64) {
+                                UUID uuid, String name, String base64) {
         ItemStack item = new ItemStack(Material.PLAYER_HEAD, Math.max(1, Math.min(64, amount)));
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
             if (uuid != null && meta instanceof SkullMeta sm) {
                 try {
-                    plugin.skulls().applyHead(sm, uuid);
+                    plugin.skulls().applyHead(sm, uuid, name);
                 } catch (Throwable ignored) {
                     // невалидный UUID — без скина
                 }
