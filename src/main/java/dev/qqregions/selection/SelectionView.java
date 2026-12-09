@@ -356,6 +356,20 @@ public class SelectionView {
         }
     }
 
+    /** Забыть «отпечатки» кадров: следующий рендер рисует всё с нуля
+     *  (после смены режима/сброса, чтобы не осталось старой подсветки). */
+    public void forgetFrame() {
+        lastFp = "";
+        idle = 0;
+        hidden = false;
+        unloadedPending = false;
+        cmdFp = "";
+        cmdIdle = 0;
+        cmdHidden = false;
+        lastVolColor = null;
+        lastVolMat = null;
+    }
+
     /** Удаляет все спавненные сущности (выход из сессии / смена режима). */
     public void cleanup() {
         for (Entity e : viewBlocks.values()) {

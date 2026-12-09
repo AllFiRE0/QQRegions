@@ -59,6 +59,8 @@ public final class ExternalToolGuard implements Listener {
 
     /** Троттлинг уведомлений: игрок → время последнего сообщения. */
     private final Map<UUID, Long> lastNotice = new HashMap<>();
+    /** Игроки с уже запланированной синхронизацией выделения WE (защита от дублей). */
+    private final java.util.Set<UUID> pendingSync = new java.util.HashSet<>();
 
     public ExternalToolGuard(QQRegions plugin, WeCompat we) {
         this.plugin = plugin;
@@ -84,7 +86,18 @@ public final class ExternalToolGuard implements Listener {
     public void onInteract(PlayerInteractEvent e) {
         Config.WeCompatOptions o = opt();
         Player p = e.getPlayer();
-        if (p.isDead() || mayUse(p)) {
+        if (p.isDead()) {
+            return;
+        }
+        if (mayUse(p)) {
+            // У админа инструмент WE работает - подхватываем его выделение
+            // (после того, как WE обработает клик, т.е. на следующем тике).
+            if (e.getHand() == EquipmentSlot.HAND) {
+                ItemStack hand = e.getItem() != null ? e.getItem() : heldItem(p, e.getHand());
+                if (we.isWeTool(p, hand)) {
+                    scheduleSync(p);
+                }
+            }
             return;
         }
 
@@ -141,11 +154,16 @@ public final class ExternalToolGuard implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onCommand(PlayerCommandPreprocessEvent e) {
         Config.WeCompatOptions o = opt();
-        if (!o.overrideCommands) {
-            return;
-        }
         Player p = e.getPlayer();
         if (mayUse(p)) {
+            // Админ: команда уходит в WE как обычно, но выделение после неё
+            // (//pos1|//pos2|//expand|//chunk...) надо подхватить нам.
+            if (isSelectionCommand(rawCommand(e.getMessage()))) {
+                scheduleSync(p);
+            }
+            return;
+        }
+        if (!o.overrideCommands) {
             return;
         }
         String raw = e.getMessage();
@@ -153,7 +171,30 @@ public final class ExternalToolGuard implements Listener {
             return;
         }
         String cmd = raw.substring(1).split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
-        if (!o.isOverridden(cmd)) {
+        boolean overridden = o.isOverridden(cmd);
+        if (!overridden) {
+            // Also try without extra leading slash for // commands
+            String alt = cmd.startsWith("/") ? cmd.substring(1) : "/" + cmd;
+            if (o.isOverridden(alt)) {
+                overridden = true;
+                cmd = alt;
+            } else if (o.isOverridden(cmd.replace("//", "/"))) {
+                overridden = true;
+                cmd = cmd.replace("//", "/");
+            }
+        }
+        // Встроенный список команд выделения WE (если включён в конфиге).
+        // Список настраивается: compat.worldedit.built-in-overrides.
+        if (!overridden) {
+            String c2 = cmd;
+            if (c2.startsWith("//")) c2 = c2.substring(1);
+            String base2 = c2.startsWith("/") ? c2.substring(1) : c2;
+            if (o.isBuiltInOverridden(base2)) {
+                overridden = true;
+                cmd = "/" + base2;
+            }
+        }
+        if (!overridden) {
             return;
         }
         e.setCancelled(true);
@@ -164,8 +205,77 @@ public final class ExternalToolGuard implements Listener {
         plugin.dbg("external command overridden '" + cmd + "' by " + p.getName());
     }
 
+    /** Команда без ведущих слешей (для сравнения с именами WE-команд). */
+    private static String rawCommand(String message) {
+        if (message == null || message.length() < 2) {
+            return "";
+        }
+        String cmd = message.substring(1).split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
+        while (cmd.startsWith("/")) {
+            cmd = cmd.substring(1);
+        }
+        return cmd;
+    }
+
+    /**
+     * Команды WE/FAWE, которые меняют выделение. После них синхронизируем
+     * выделение игрока с QQRegions (точки + подсветка).
+     */
+    private static boolean isSelectionCommand(String cmd) {
+        if (cmd == null || cmd.isEmpty()) {
+            return false;
+        }
+        switch (cmd) {
+            case "pos1", "pos2", "hpos1", "hpos2", "chunk", "expand", "contract",
+                 "outset", "inset", "shift", "sel", "deselect", "gsel", "wand", "w",
+                 "cube", "sphere", "cyl", "cylinder", "prism", "hcyl", "ellipsoid",
+                 "poly", "hpoly" -> {
+                return true;
+            }
+            default -> {
+                return false;
+            }
+        }
+    }
+
+    /**
+     * Запланировать синхронизацию выделения WE -> QQRegions на следующий тик
+     * (к этому моменту WE уже обработал клик/команду и обновил сессию).
+     * Защита от дублей: на игрока - одна задача.
+     */
+    private void scheduleSync(Player p) {
+        if (!mayImport(p)) {
+            return;
+        }
+        UUID id = p.getUniqueId();
+        if (!pendingSync.add(id)) {
+            return;
+        }
+        plugin.dbg("WE sync scheduled for " + p.getName());
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            pendingSync.remove(id);
+            try {
+                we.importIfChanged(p);
+            } catch (Throwable t) {
+                plugin.dbg("WE sync failed for " + p.getName() + ": " + t);
+            }
+        });
+    }
+
     /** Что делать вместо перехваченной команды. */
     private void runAction(Player p, String cmd) {
+        // Специальная обработка для команд модификации выделения
+        String suggestion = getSuggestion(cmd);
+        if (suggestion != null) {
+            // Для этих команд просто блокируем с подсказкой, не запускаем интерактивный режим
+            try {
+                plugin.lang().send(p, "compat.command-overridden-suggest", "command", "//" + normalizeCmd(cmd), "suggest", suggestion);
+                return;
+            } catch (Throwable t) {
+                p.sendMessage("§6[QQRegions] §7Команда §f//" + normalizeCmd(cmd) + " §7перехвачена. Попробуйте §f" + suggestion);
+                return;
+            }
+        }
         // //wand и подобные открывают наш интерактивный выбор.
         SelectionManager mgr = plugin.selections();
         if (mgr.worldDisabledFor(p)) {
@@ -177,6 +287,35 @@ public final class ExternalToolGuard implements Listener {
             return;
         }
         plugin.lang().send(p, "select.interactive-off");
+    }
+
+    private String normalizeCmd(String cmd) {
+        if (cmd == null) return "";
+        String c = cmd.toLowerCase(Locale.ROOT);
+        if (c.startsWith("//")) return c.substring(2);
+        if (c.startsWith("/")) return c.substring(1);
+        return c;
+    }
+
+    private String getSuggestion(String cmd) {
+        String base = plugin.config().commandName();
+        String c = cmd == null ? "" : cmd.toLowerCase(Locale.ROOT);
+        if (c.startsWith("//")) {
+            c = c.substring(1);
+        }
+        String c2 = c.startsWith("/") ? c.substring(1) : c;
+        return switch (c2) {
+            case "expand" -> "/" + base + " select expand";
+            case "contract" -> "/" + base + " select expand";
+            case "outset" -> "/" + base + " select outset";
+            case "inset" -> "/" + base + " select outset";
+            case "shift" -> "/" + base + " select expand";
+            case "chunk" -> "/" + base + " select chunk";
+            case "pos1", "hpos1" -> "/" + base + " select pos 1";
+            case "pos2", "hpos2" -> "/" + base + " select pos 2";
+            case "sel", "deselect", "gsel" -> "/" + base + " select";
+            default -> "/" + base + " select";
+        };
     }
 
     /** Уведомление о том, что внешний инструмент отключён (не чаще раза в 3 с). */
@@ -206,7 +345,7 @@ public final class ExternalToolGuard implements Listener {
             return;
         }
         for (Player p : plugin.getServer().getOnlinePlayers()) {
-            if (!p.hasPermission(o.importPermission)) {
+            if (!mayImport(p)) {
                 continue;
             }
             if (plugin.selections().worldDisabledFor(p)) {
@@ -220,10 +359,50 @@ public final class ExternalToolGuard implements Listener {
         }
     }
 
-    /** Может ли игрок импортировать выделение WE (а не просто иметь bypass). */
+    /**
+     * Может ли игрок импортировать выделение WE (и получать наши точки
+     * и подсветку). Админ (qqregions.admin) - всегда: у него топор WE
+     * работает, значит выделение должно быть видно и в QQRegions
+     * (иначе /rg create не понимает, что выбрано).
+     */
     public boolean mayImport(Player p) {
         Config.WeCompatOptions o = opt();
-        return o.importSelection && p.hasPermission(o.importPermission);
+        if (!o.importSelection) {
+            return false;
+        }
+        if (p.hasPermission("qqregions.admin")) {
+            return true;
+        }
+        String perm = o.importPermission;
+        return perm != null && !perm.trim().isEmpty() && p.hasPermission(perm.trim());
+    }
+
+    /** Нужно ли держать WE-селекцию игрока в синхроне с нашей. */
+    private boolean mirrorsWe(Player p) {
+        return plugin.config().syncWorldEdit() && we.available()
+                && (plugin.selections().session(p) != null || mayImport(p));
+    }
+
+    /** Наше выделение изменилось (кнопки, колесо, команды) — отразить в WE/sVis. */
+    public void mirrorToWe(Player p, Selection sel) {
+        try {
+            if (mirrorsWe(p)) {
+                we.push(p, sel);
+            }
+        } catch (Throwable t) {
+            plugin.dbg("WE mirror failed for " + p.getName() + ": " + t);
+        }
+    }
+
+    /** Полный сброс границ — очистить и WE-селекцию. */
+    public void clearWe(Player p) {
+        try {
+            if (mirrorsWe(p)) {
+                we.clearSelector(p);
+            }
+        } catch (Throwable t) {
+            plugin.dbg("WE clear failed for " + p.getName() + ": " + t);
+        }
     }
 
     /**
@@ -270,5 +449,6 @@ public final class ExternalToolGuard implements Listener {
     public void clear() {
         we.clear();
         lastNotice.clear();
+        pendingSync.clear();
     }
 }

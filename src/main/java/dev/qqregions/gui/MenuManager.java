@@ -14,6 +14,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -21,7 +22,9 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerKickEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.Inventory;
 
 import java.io.File;
@@ -62,8 +65,14 @@ public class MenuManager implements Listener {
     private static final List<String> MR_ROLE = List.of("all", "owned", "membered");
 
     /** Режимы сортировки меню «Территория» (@mrsort): ближайшие / дальние /
-     *  A-Z / Z-A / самые большие (по площади). */
-    private static final List<String> MR_SORT = List.of("near", "far", "az", "za", "largest");
+     *  A-Z / Z-A / А-Я / Я-А / цифры-символы первыми / самые большие. */
+    private static final List<String> MR_SORT = List.of("near", "far", "az", "za",
+            "ru", "ru-desc", "sym", "largest");
+
+    /** Режимы сортировки флагов в меню флагов (@flag-sort):
+     *  en — A-Z по английскому имени, ru — А-Я по переводу, en-desc — Z-A,
+     *  ru-desc — Я-А. */
+    private static final List<String> FLAG_SORT = List.of("en", "ru", "en-desc", "ru-desc");
 
     /** файл (без .yml) -> упорядоченные по приоритету шаблоны */
     private final Map<String, List<Menu>> menus = new HashMap<>();
@@ -76,6 +85,8 @@ public class MenuManager implements Listener {
      *  Храним копию OpenMenu: открытие чата закрывает инвентарь (onClose
      *  чистит open), но промпт должен пережить это и обработать сообщение. */
     private final Map<UUID, AddPrompt> pendingAdd = new ConcurrentHashMap<>();
+    /** Промпт ввода значения флага (строковые/наборные/числовые флаги). */
+    private final Map<UUID, FlagPrompt> pendingFlagInput = new ConcurrentHashMap<>();
     /** Ожидание поискового запроса в чат: значение = SearchPrompt(kind: flag|market|region). */
     private final Map<UUID, SearchPrompt> pendingSearch = new ConcurrentHashMap<>();
     /** Ожидание ввода срока объявления аренды в чат: UUID -> предложение. */
@@ -84,7 +95,24 @@ public class MenuManager implements Listener {
     private final Map<UUID, dev.qqregions.market.Offer> pendingPeriod = new ConcurrentHashMap<>();
     /** История переходов между меню для кнопки @back. */
     private final Map<UUID, Deque<NavState>> history = new HashMap<>();
+    /** Ожидающие отложенные телепорты (кнопка «телепорт», флаг teleport-owners
+     *  и т.п.): UUID игрока -> состояние отсчёта. Отменяется при уроне/движении/
+     *  смерти/выходе/стороннем телепорте — см. config.teleport-delay.cancel.*. */
+    private final Map<UUID, PendingTeleport> pendingTeleports = new ConcurrentHashMap<>();
+    /** Пока true для данного игрока — ИГНОРИРУЕМ PlayerTeleportEvent как «чужой»:
+     *  это наш собственный финальный телепорт по истечении задержки. */
+    private final Set<UUID> executingOwnTeleport = java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final QQRegions plugin;
+
+    /** Состояние одного ожидающего отложенного телепорта. */
+    private static final class PendingTeleport {
+        final int taskId;
+        final org.bukkit.Location from;
+        PendingTeleport(int taskId, org.bukkit.Location from) {
+            this.taskId = taskId;
+            this.from = from;
+        }
+    }
 
     public MenuManager(QQRegions plugin) {
         this.plugin = plugin;
@@ -127,6 +155,20 @@ public class MenuManager implements Listener {
         pendingSearch.clear();
         pendingDur.clear();
         pendingPeriod.clear();
+        pendingFlagInput.clear();
+        // Отложенные телепорты переживают /region reload (иначе отсчёт обрывается
+        // молча без сообщения) — отменяем честно, через cancelPendingTeleport.
+        for (UUID id : new ArrayList<>(pendingTeleports.keySet())) {
+            Player pl = Bukkit.getPlayer(id);
+            if (pl != null) {
+                cancelPendingTeleport(pl, true);
+            } else {
+                PendingTeleport pt = pendingTeleports.remove(id);
+                if (pt != null) {
+                    plugin.getServer().getScheduler().cancelTask(pt.taskId);
+                }
+            }
+        }
     }
 
     /** Снять все ожидающие чат-промпты игрока (ввод ника/поиск/срок). Вызывается
@@ -138,33 +180,103 @@ public class MenuManager implements Listener {
         pendingSearch.remove(id);
         pendingDur.remove(id);
         pendingPeriod.remove(id);
+        pendingFlagInput.remove(id);
     }
 
     @EventHandler
     public void onPlayerDamage(EntityDamageEvent e) {
         if (e.getEntity() instanceof Player p) {
             cancelPlayerPrompts(p);
+            if (plugin.config().teleportDelay().cancelOnDamage) {
+                cancelPendingTeleport(p, true);
+            }
+        }
+    }
+
+    /** Отмена отложенного телепорта, если игрок САМ кого-то ударил
+     *  (cancel.on-deal-damage). Урон себе же (например, кактус через
+     *  EntityDamageEvent) сюда не попадает — это отдельная причина. */
+    @EventHandler
+    public void onPlayerDealDamage(EntityDamageByEntityEvent e) {
+        if (e.getDamager() instanceof Player p
+                && plugin.config().teleportDelay().cancelOnDealDamage) {
+            cancelPendingTeleport(p, true);
+        }
+    }
+
+    /** Отмена отложенного телепорта при движении (cancel.on-move). Смотрим
+     *  только смену блочных координат — поворот камеры на месте не отменяет. */
+    @EventHandler
+    public void onPlayerMove(PlayerMoveEvent e) {
+        if (!pendingTeleports.containsKey(e.getPlayer().getUniqueId())
+                || !plugin.config().teleportDelay().cancelOnMove) {
+            return;
+        }
+        org.bukkit.Location from = e.getFrom();
+        org.bukkit.Location to = e.getTo();
+        if (to == null) {
+            return;
+        }
+        if (from.getBlockX() != to.getBlockX() || from.getBlockY() != to.getBlockY()
+                || from.getBlockZ() != to.getBlockZ()) {
+            cancelPendingTeleport(e.getPlayer(), true);
+        }
+    }
+
+    /** Отмена отложенного телепорта, если игрока телепортировали чем-то ДРУГИМ
+     *  (cancel.on-teleport) — наш собственный финальный телепорт по истечении
+     *  задержки игнорируется через executingOwnTeleport. */
+    @EventHandler(ignoreCancelled = true)
+    public void onPlayerTeleport(PlayerTeleportEvent e) {
+        UUID id = e.getPlayer().getUniqueId();
+        if (executingOwnTeleport.contains(id)) {
+            return;
+        }
+        if (pendingTeleports.containsKey(id) && plugin.config().teleportDelay().cancelOnTeleport) {
+            cancelPendingTeleport(e.getPlayer(), true);
         }
     }
 
     @EventHandler
     public void onPlayerDeath(PlayerDeathEvent e) {
         cancelPlayerPrompts(e.getEntity());
+        if (plugin.config().teleportDelay().cancelOnDeath) {
+            cancelPendingTeleport(e.getEntity(), false);
+        }
     }
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent e) {
         cancelPlayerPrompts(e.getPlayer());
+        if (plugin.config().teleportDelay().cancelOnQuit) {
+            cancelPendingTeleport(e.getPlayer(), false);
+        }
     }
 
     @EventHandler
     public void onPlayerKick(PlayerKickEvent e) {
         cancelPlayerPrompts(e.getPlayer());
+        cancelPendingTeleport(e.getPlayer(), false);
     }
 
     @EventHandler
     public void onPlayerChangedWorld(PlayerChangedWorldEvent e) {
         cancelPlayerPrompts(e.getPlayer());
+    }
+
+    /** Снять ожидающий отложенный телепорт игрока (если есть). silent=false —
+     *  без сообщения об отмене (игрок умер/вышел и всё равно его не увидит
+     *  либо видит системное сообщение о смерти/выходе отдельно). */
+    private void cancelPendingTeleport(Player p, boolean notify) {
+        PendingTeleport pt = pendingTeleports.remove(p.getUniqueId());
+        if (pt == null) {
+            return;
+        }
+        plugin.getServer().getScheduler().cancelTask(pt.taskId);
+        if (notify && p.isOnline()) {
+            p.sendMessage(dev.qqregions.util.Msg.color(
+                    dev.qqregions.util.Papi.set(p, plugin.config().teleportDelay().cancelMessage)));
+        }
     }
 
     /** Зарегистрировать open-commands из всех меню (команда = открыть меню). */
@@ -692,7 +804,15 @@ public class MenuManager implements Listener {
                 ctx.put("mr-role-list", sortPickList("mr-role", ctx.get("_mrrole")));
                 ctx.put("mr-sort", mrSortLabel(ctx.get("_mrsort")));
                 ctx.put("mr-sort-list", sortPickList("mr-sort", ctx.get("_mrsort")));
+                ctx.put("region-filter", ctx.getOrDefault("_regionfilter", ""));
                 dynItems = myRegionsItems(menu, player, ctx);
+            }
+            case FLAGS -> {
+                // Сортировка флагов: A-Z / А-Я / Z-A / Я-А (@flag-sort).
+                ctx.putIfAbsent("_flagsort", "en");
+                ctx.put("flag-sort", flagSortLabel(ctx.get("_flagsort")));
+                ctx.put("flag-sort-list", sortPickList("flag-sort", ctx.get("_flagsort")));
+                dynItems = menu.flagItems(plugin, player, ctx, menu.dynamicFlags(), false, owned);
             }
             default -> dynItems = menu.flagItems(plugin, player, ctx, menu.dynamicFlags(), false, owned);
         }
@@ -956,6 +1076,10 @@ public class MenuManager implements Listener {
                 setFlag(p, om, c.substring("@flag:".length()).trim(), item.group());
                 continue;
             }
+            if (c.startsWith("@flag-input:")) {
+                startFlagInput(p, om, c.substring("@flag-input:".length()).trim());
+                continue;
+            }
             if (c.startsWith("@player-del:")) {
                 removeParticipant(p, om, c.substring("@player-del:".length()).trim());
                 continue;
@@ -1006,6 +1130,14 @@ public class MenuManager implements Listener {
             }
             if (c.equalsIgnoreCase("@flag-search")) {
                 startSearchPrompt(p, om, "flag");
+                continue;
+            }
+            if (c.equalsIgnoreCase("@region-filter")) {
+                startSearchPrompt(p, om, "regionfilter");
+                continue;
+            }
+            if (c.equalsIgnoreCase("@flag-sort")) {
+                cycleFlagSort(p, om);
                 continue;
             }
             if (c.equalsIgnoreCase("@market-search")) {
@@ -1162,9 +1294,12 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Телепорт в регион на безопасную точку (только админ и владелец). */
+    /** Телепорт в регион на безопасную точку. Админы — всегда (минуя флаг).
+     *  Рядовые владельцы — только если на регионе куплен И включён (ALLOW)
+     *  флаг teleport-owners; иначе — отказ с настраиваемым сообщением. */
     private void teleportToRegion(Player p, Map<String, String> ctx, String role) {
-        if (!p.hasPermission("qqregions.admin") && !"owner".equalsIgnoreCase(role)) {
+        boolean admin = p.hasPermission("qqregions.admin");
+        if (!admin && !"owner".equalsIgnoreCase(role)) {
             plugin.lang().send(p, "menu.teleport-owner-only");
             return;
         }
@@ -1177,10 +1312,65 @@ public class MenuManager implements Listener {
         if (region == null) {
             return;
         }
+        if (!admin && !plugin.wg().teleportOwnersAllowed(region)) {
+            plugin.lang().send(p, "menu.teleport-flag-required");
+            return;
+        }
+        org.bukkit.Location dest;
         try {
-            p.teleport(safeLanding(world, region));
+            dest = safeLanding(world, region);
         } catch (Throwable t) {
             plugin.lang().send(p, "menu.teleport-fail");
+            return;
+        }
+        startDelayedTeleport(p, dest);
+    }
+
+    /** Запускает (или выполняет сразу, если задержка выключена) телепорт игрока
+     *  в точку dest, с обратным отсчётом в actionbar и отменой по условиям
+     *  config.teleport-delay.cancel.* (см. события выше). Любой предыдущий
+     *  ожидающий телепорт этого игрока отменяется без сообщения. */
+    private void startDelayedTeleport(Player p, org.bukkit.Location dest) {
+        Config.TeleportDelayOptions opt = plugin.config().teleportDelay();
+        cancelPendingTeleport(p, false);
+        if (!opt.enabled || opt.seconds <= 0) {
+            doTeleportNow(p, dest);
+            return;
+        }
+        UUID id = p.getUniqueId();
+        org.bukkit.Location from = p.getLocation().clone();
+        int[] remaining = {opt.seconds};
+        int[] tid = new int[1];
+        tid[0] = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
+            if (!p.isOnline()) {
+                plugin.getServer().getScheduler().cancelTask(tid[0]);
+                pendingTeleports.remove(id);
+                return;
+            }
+            if (remaining[0] <= 0) {
+                plugin.getServer().getScheduler().cancelTask(tid[0]);
+                pendingTeleports.remove(id);
+                doTeleportNow(p, dest);
+                return;
+            }
+            p.sendActionBar(dev.qqregions.util.Msg.color(dev.qqregions.util.Papi.set(p,
+                    opt.actionbar.replace("{seconds}", String.valueOf(remaining[0])))));
+            remaining[0]--;
+        }, 0L, 20L).getTaskId();
+        pendingTeleports.put(id, new PendingTeleport(tid[0], from));
+    }
+
+    private void doTeleportNow(Player p, org.bukkit.Location dest) {
+        UUID id = p.getUniqueId();
+        executingOwnTeleport.add(id);
+        try {
+            p.teleport(dest);
+        } catch (Throwable t) {
+            plugin.lang().send(p, "menu.teleport-fail");
+        } finally {
+            // Снимаем метку чуть позже — событие PlayerTeleportEvent для
+            // p.teleport(...) может обработаться в следующем тике.
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> executingOwnTeleport.remove(id), 2L);
         }
     }
 
@@ -1343,6 +1533,72 @@ public class MenuManager implements Listener {
         if (live != null) {
             // сохраняем текущую страницу (не сбрасываем на первую)
             render(p, live.menu, live.ctx, live.page, live.role, live.kind);
+        }
+    }
+
+    /**
+     * Ввод значения флага в чат (для строковых/наборных/числовых флагов:
+     * allowed-cmds, deny-message, spawn и т.п.). Игрок пишет значение в чат,
+     * его разбирает САМ WorldGuard (Flag.parseInput) — как в /rg flag.
+     */
+    private void startFlagInput(Player p, OpenMenu om, String flagId) {
+        if (flagId == null || flagId.isEmpty()) {
+            return;
+        }
+        org.bukkit.World world = worldFrom(om.ctx);
+        ProtectedRegion region = world == null ? null : plugin.wg().byName(world, om.ctx.get("region"));
+        Flag<?> flag = region == null ? null : plugin.wg().flag(flagId);
+        if (world == null || region == null || flag == null) {
+            plugin.lang().send(p, "menu.region-not-found");
+            return;
+        }
+        pendingFlagInput.put(p.getUniqueId(), new FlagPrompt(om, flagId));
+        p.closeInventory();
+        plugin.lang().sendMsg(p, "menu.flag-input-prompt",
+                "flag", plugin.replace().flagName(flagId),
+                "value", plugin.wg().flagValueText(region, flag));
+    }
+
+    /** Значение флага, введённое игроком в чат. */
+    private void applyFlagInput(UUID id, FlagPrompt pr, String text) {
+        Player p = plugin.getServer().getPlayer(id);
+        if (p == null || !p.isOnline()) {
+            return;
+        }
+        if (text == null || text.isEmpty()
+                || text.equalsIgnoreCase("cancel") || text.equalsIgnoreCase("отмена")) {
+            plugin.lang().send(p, "menu.flag-input-cancelled");
+            reopenFlags(p, pr);
+            return;
+        }
+        org.bukkit.World world = worldFrom(pr.om.ctx);
+        ProtectedRegion region = world == null ? null : plugin.wg().byName(world, pr.om.ctx.get("region"));
+        Flag<?> flag = region == null ? null : plugin.wg().flag(pr.flagId);
+        if (world == null || region == null || flag == null) {
+            plugin.lang().send(p, "menu.region-not-found");
+            return;
+        }
+        boolean ok = plugin.wg().setFlagInput(world, region, flag, text, p);
+        if (ok) {
+            plugin.lang().send(p, "menu.flag-set",
+                    "flag", pr.flagId,
+                    "flag-name", plugin.replace().flagName(pr.flagId),
+                    "region", region.getId(),
+                    "value", text,
+                    "label", text);
+        } else {
+            plugin.lang().send(p, "menu.flag-input-fail", "flag", pr.flagId, "error", text);
+        }
+        reopenFlags(p, pr);
+    }
+
+    /** Вернуть меню флагов после ввода значения. */
+    private void reopenFlags(Player p, FlagPrompt pr) {
+        OpenMenu live = open.get(p.getUniqueId());
+        if (live != null) {
+            render(p, live.menu, live.ctx, live.page, live.role, live.kind);
+        } else if (pr.om != null) {
+            open(p, pr.om.menu.file(), pr.om.ctx, 0, pr.om.role, false);
         }
     }
 
@@ -2093,6 +2349,14 @@ public class MenuManager implements Listener {
      *  управления игроком (playerconfirm.yml): добавить участника/владельца
      *  или удалить из региона. Открывается ТОЛЬКО через меню и только
      *  владельцу/админу. */
+    public boolean openPlayerSearch(Player p) {
+        ProtectedRegion cur = plugin.wg().current(p);
+        if (cur == null) {
+            return false;
+        }
+        return openPlayerSearch(p, p.getWorld(), cur);
+    }
+
     public boolean openPlayerSearch(Player p, org.bukkit.World w, ProtectedRegion r) {
         if (!p.hasPermission("qqregions.admin") && !plugin.wg().isOwner(r, p.getUniqueId())) {
             plugin.lang().send(p, "menu.participants-owner-only");
@@ -2341,11 +2605,16 @@ public class MenuManager implements Listener {
      *  сортировка по _rpsort, клик = информация о регионе. */
     private List<MenuItem> regionPickerItems(Menu menu, Player viewer, Map<String, String> ctx) {
         List<MenuItem> out = new ArrayList<>();
+        boolean ue = "usereditor".equalsIgnoreCase(ctx.get("_ue-mode"));
+        boolean admin = viewer.hasPermission("qqregions.admin");
         List<RegionRow> rows = new ArrayList<>();
         for (org.bukkit.World w : Bukkit.getWorlds()) {
             for (ProtectedRegion r : plugin.wg().all(w)) {
                 String name = r.getId();
                 if (excludeFromSearch(name)) {
+                    continue;
+                }
+                if (ue && !admin && !plugin.wg().isOwner(r, viewer.getUniqueId())) {
                     continue;
                 }
                 int people = plugin.wg().participants(r).size();
@@ -2441,6 +2710,63 @@ public class MenuManager implements Listener {
         return open(p, "myregions", ctx, 0, "other");
     }
 
+    /** Запуск редактора участников для указанного игрока: если регион не указан —
+     *  выбор региона (только свои владения, либо все для админа). */
+    public void startUserEditor(Player viewer, String targetName) {
+        if (viewer == null || targetName == null || targetName.trim().isEmpty()) {
+            return;
+        }
+        String nick = targetName.trim();
+        org.bukkit.OfflinePlayer off = org.bukkit.Bukkit.getOfflinePlayer(nick);
+        java.util.UUID uuid = off.getUniqueId();
+        // Если в регионе стоит игрок — попробовать использовать текущий регион
+        // при условии, что можно управлять им
+        com.sk89q.worldguard.protection.regions.ProtectedRegion cur = plugin.wg().current(viewer);
+        if (cur != null) {
+            boolean can = viewer.hasPermission("qqregions.admin") || plugin.wg().isOwner(cur, viewer.getUniqueId());
+            if (can && !plugin.config().isBannedRegion(cur.getId()) && !cur.getId().startsWith("__global__")) {
+                String n = off.getName() == null ? nick : off.getName();
+                openPlayerConfirm(viewer, viewer.getWorld(), cur, uuid, n, "add", "member");
+                return;
+            }
+        }
+        // Выбор региона
+        Map<String, String> ctx = new HashMap<>();
+        ctx.put("world", viewer.getWorld().getName());
+        ctx.put("region", "");
+        ctx.put("player", viewer.getName());
+        ctx.put("role", "other");
+        ctx.put("_rpsort", "near");
+        ctx.put("_ue-mode", "usereditor");
+        ctx.put("_ue-target", nick);
+        ctx.put("_ue-target-uuid", uuid.toString());
+        if (off.getName() != null) {
+            ctx.put("_ue-target-name", off.getName());
+        }
+        open(viewer, "regionpicker", ctx, 0, "other");
+    }
+
+    /** Запуск редактора участников с указанием региона сразу. */
+    public void startUserEditor(Player viewer, String targetName, org.bukkit.World world,
+                                com.sk89q.worldguard.protection.regions.ProtectedRegion region) {
+        if (viewer == null || targetName == null || targetName.trim().isEmpty() || world == null || region == null) {
+            return;
+        }
+        boolean can = viewer.hasPermission("qqregions.admin") || plugin.wg().isOwner(region, viewer.getUniqueId());
+        if (!can) {
+            plugin.lang().send(viewer, "add.not-allowed", "region", region.getId());
+            return;
+        }
+        if (plugin.config().isBannedRegion(region.getId())) {
+            plugin.lang().send(viewer, "create.banned", "region", region.getId());
+            return;
+        }
+        String nick = targetName.trim();
+        org.bukkit.OfflinePlayer off = org.bukkit.Bukkit.getOfflinePlayer(nick);
+        String n = off.getName() == null ? nick : off.getName();
+        openPlayerConfirm(viewer, world, region, off.getUniqueId(), n, "add", "member");
+    }
+
     /** Лейбл текущей сортировки меню «Территория» для кнопки-переключателя. */
     private String mrSortLabel(String sort) {
         String label = plugin.lang().get("menu.mr-sort-" + sort);
@@ -2481,6 +2807,7 @@ public class MenuManager implements Listener {
     private List<MenuItem> myRegionsItems(Menu menu, Player viewer, Map<String, String> ctx) {
         String roleFilter = ctx.getOrDefault("_mrrole", "all");
         String sort = ctx.getOrDefault("_mrsort", "near");
+        String filter = ctx.get("_regionfilter");
         org.bukkit.World world = viewer.getWorld();
         ProtectedRegion here = plugin.wg().current(viewer);
         String hereId = here == null ? null : here.getId();
@@ -2489,6 +2816,10 @@ public class MenuManager implements Listener {
         for (ProtectedRegion r : plugin.wg().all(world)) {
             String name = r.getId();
             if (excludeFromSearch(name)) {
+                continue;
+            }
+            // Фильтр поиска по названию (лат., цифры, символы; кириллица — по конфигу)
+            if (filter != null && !filter.isEmpty() && !regionNameMatches(name, filter)) {
                 continue;
             }
             dev.qqregions.wg.Wg.RegionRole role = plugin.wg().role(r, viewer);
@@ -2598,15 +2929,83 @@ public class MenuManager implements Listener {
                 : role == dev.qqregions.wg.Wg.RegionRole.MEMBER ? 1 : 2;
     }
 
-    /** Компаратор сортировки регионов меню «Территория» по режиму. */
+    /**
+     * Компаратор сортировки регионов меню «Территория» по режиму.
+     * az/za — латиница, ru — русский алфавит (Collator), sym — сначала
+     * имена, начинающиеся с цифры/символа, потом латиница, потом кириллица.
+     */
     private static java.util.Comparator<MyReg> mrRegionCompare(String sort) {
         return switch (sort) {
             case "far" -> (a, b) -> Double.compare(b.row.dist, a.row.dist);
             case "az" -> (a, b) -> String.CASE_INSENSITIVE_ORDER.compare(a.row.name, b.row.name);
             case "za" -> (a, b) -> String.CASE_INSENSITIVE_ORDER.compare(b.row.name, a.row.name);
+            case "ru" -> (a, b) -> MR_RU_COLLATOR.compare(a.row.name, b.row.name);
+            case "ru-desc" -> (a, b) -> MR_RU_COLLATOR.compare(b.row.name, a.row.name);
+            case "sym" -> (a, b) -> {
+                int ga = mrNameGroup(a.row.name);
+                int gb = mrNameGroup(b.row.name);
+                int c = Integer.compare(ga, gb);
+                if (c != 0) {
+                    return c;
+                }
+                return String.CASE_INSENSITIVE_ORDER.compare(a.row.name, b.row.name);
+            };
             case "largest" -> (a, b) -> Long.compare(b.row.area, a.row.area);
             default -> (a, b) -> Double.compare(a.row.dist, b.row.dist);
         };
+    }
+
+    /** Русский коллатор для сортировки по А-Я. */
+    private static final java.text.Collator MR_RU_COLLATOR =
+            java.text.Collator.getInstance(java.util.Locale.forLanguageTag("ru"));
+
+    /**
+     * Группа первого символа имени: 0 — цифра/символ, 1 — латиница,
+     * 2 — кириллица. Нужна для сортировки «символы/цифры первыми».
+     */
+    private static int mrNameGroup(String name) {
+        if (name == null || name.isEmpty()) {
+            return 0;
+        }
+        char c = name.charAt(0);
+        if (c >= '0' && c <= '9') {
+            return 0;
+        }
+        if (c < 128) {
+            return 1;                       // латиница и прочие ASCII-символы
+        }
+        Character.UnicodeBlock blk = Character.UnicodeBlock.of(c);
+        if (blk != null && blk == Character.UnicodeBlock.CYRILLIC) {
+            return 2;
+        }
+        return 1;
+    }
+
+    /**
+     * Фильтр поиска по названию территории (ctx["_regionfilter"]).
+     * Ищет по латинице, цифрам и символам (_ - и т.п.); кириллица — только
+     * если это разрешено в config (search.cyrillic).
+     */
+    private boolean regionNameMatches(String name, String query) {
+        if (query == null || query.isEmpty()) {
+            return true;
+        }
+        if (!plugin.config().searchCyrillic() && hasCyrillic(query)) {
+            return false;
+        }
+        java.util.regex.Pattern pat = Menu.searchPattern(query);
+        return pat.matcher(name == null ? "" : name).find();
+    }
+
+    /** Есть ли кириллица в строке. */
+    private static boolean hasCyrillic(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 0x0400 && c <= 0x04FF) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Обработать список строк-шаблонов (подстановки {..} + PAPI). */
@@ -2642,6 +3041,8 @@ public class MenuManager implements Listener {
             order = MR_ROLE;
         } else if (prefix.startsWith("mr-sort")) {
             order = MR_SORT;
+        } else if (prefix.startsWith("flag-sort")) {
+            order = FLAG_SORT;
         } else if (prefix.startsWith("rp-")) {
             order = REGION_SORT;
         } else {
@@ -2870,8 +3271,9 @@ public class MenuManager implements Listener {
             lore.add(plugin.lang().get("menu.lore-buy"));
             String mat = dyn == null ? null : dyn.materials.get(id);
             out.add(new MenuItem(mat == null ? "EMERALD" : mat, 1, null, name, lore,
-                    List.of("@shop-buy:flag:" + key), ""));
+                    List.of("@shop-buy:flag:" + key), "", id, null, null, false));
         }
+        Menu.sortFlagItems(plugin, out, ctx.getOrDefault("_flagsort", "en"));
         return out;
     }
 
@@ -3316,6 +3718,31 @@ public class MenuManager implements Listener {
         return label == null || label.isEmpty() ? sort : label;
     }
 
+    /**
+     * Цикл сортировки флагов в меню флагов (@flag-sort):
+     * A-Z (англ. имя) -> А-Я (перевод) -> Z-A -> Я-А.
+     */
+    private void cycleFlagSort(Player p, OpenMenu om) {
+        String cur = om.ctx.getOrDefault("_flagsort", "en");
+        int idx = -1;
+        for (int i = 0; i < FLAG_SORT.size(); i++) {
+            if (FLAG_SORT.get(i).equalsIgnoreCase(cur)) {
+                idx = i;
+                break;
+            }
+        }
+        String next = FLAG_SORT.get((idx + 1) % FLAG_SORT.size());
+        om.ctx.put("_flagsort", next);
+        plugin.lang().send(p, "menu.flag-sort-changed", "mode", flagSortLabel(next));
+        render(p, om.menu, om.ctx, om.page, om.role, om.kind);
+    }
+
+    /** Подпись режима сортировки флагов (menu.flag-sort-*). */
+    private String flagSortLabel(String sort) {
+        String label = plugin.lang().get("menu.flag-sort-" + sort);
+        return label == null || label.isEmpty() ? sort : label;
+    }
+
     @EventHandler(priority = EventPriority.LOWEST)
     public void onSearchChat(AsyncPlayerChatEvent e) {
         UUID id = e.getPlayer().getUniqueId();
@@ -3328,11 +3755,15 @@ public class MenuManager implements Listener {
         pendingSearch.remove(id);
         if (text.isEmpty()) {
             plugin.lang().sendMsg(e.getPlayer(), "market.search-off");
+            clearSearch(pr);
+            reopenPrev(e.getPlayer(), pr, "");
             return;
         }
         if (text.equalsIgnoreCase("cancel") || text.equalsIgnoreCase("отмена")
                 || text.equalsIgnoreCase("сброс") || text.equalsIgnoreCase("off")) {
             plugin.lang().sendMsg(e.getPlayer(), "market.search-off");
+            clearSearch(pr);
+            reopenPrev(e.getPlayer(), pr, "");
             return;
         }
         final String q = text;
@@ -3353,13 +3784,24 @@ public class MenuManager implements Listener {
         String key = switch (kind) {
             case "market" -> "_marketsearch";
             case "flag", "flags" -> "_flagsearch";
+            case "regionfilter", "region-filter" -> "_regionfilter";
             default -> "_playersearch";
         };
         String menuName = switch (kind) {
             case "market" -> "market";
             case "flag", "flags" -> "flags";
+            case "regionfilter", "region-filter" -> "myregions";
             default -> "playersearch";
         };
+        // Поиск по кириллице в названиях территорий можно отключить
+        // (по умолчанию выключено: region-name.regex обычно разрешает
+        //  только латиницу, цифры и символы).
+        if ("_regionfilter".equals(key) && !plugin.config().searchCyrillic()
+                && hasCyrillic(query)) {
+            plugin.lang().sendMsg(p, "menu.search-cyrillic-off");
+            reopenPrev(p, pr, query);
+            return;
+        }
         plugin.lang().sendMsg(p, "market.search-set", "query", query);
         OpenMenu live = open.get(id);
         if (live != null) {
@@ -3446,6 +3888,29 @@ public class MenuManager implements Listener {
         }
     }
 
+    /** Снять активный фильтр поиска (при отмене поиска в чате). */
+    private void clearSearch(SearchPrompt pr) {
+        if (pr == null || pr.kind == null) {
+            return;
+        }
+        String key = switch (pr.kind.toLowerCase(java.util.Locale.ROOT)) {
+            case "market" -> "_marketsearch";
+            case "flag", "flags" -> "_flagsearch";
+            case "regionfilter", "region-filter" -> "_regionfilter";
+            case "region" -> "_regionsearch";
+            default -> "_playersearch";
+        };
+        if (pr.om != null) {
+            pr.om.ctx.remove(key);
+        }
+        // живой контекст открытого меню (он же переиспользуется при перерисовке)
+        for (OpenMenu live : open.values()) {
+            if (live.ctx != null) {
+                live.ctx.remove(key);
+            }
+        }
+    }
+
     /** Кнопки совпавших регионов для меню regionsearch. */
     private List<MenuItem> regionSearchItems(Menu menu, Player viewer, Map<String, String> ctx) {
         List<MenuItem> out = new ArrayList<>();
@@ -3478,7 +3943,7 @@ public class MenuManager implements Listener {
     }
 
     /** Клик по найденному региону из меню regionsearch/regionpicker: открывает
-     *  info с ролью игрока. Фиксированный формат кнопки: @rinfo:мир:регион. */
+     *  info с ролью игрока либо запускает usereditor. Фиксированный формат кнопки: @rinfo:мир:регион. */
     private void openFoundRegion(Player p, String spec) {
         int i = spec.indexOf(':');
         if (i <= 0 || i == spec.length() - 1) {
@@ -3490,6 +3955,42 @@ public class MenuManager implements Listener {
         ProtectedRegion r = w == null ? null : plugin.wg().byName(w, name);
         if (w == null || r == null) {
             plugin.lang().send(p, "menu.region-search-notfound", "query", name);
+            return;
+        }
+        OpenMenu om = open.get(p.getUniqueId());
+        if (om != null && "usereditor".equalsIgnoreCase(om.ctx.get("_ue-mode"))) {
+            boolean can = p.hasPermission("qqregions.admin") || plugin.wg().isOwner(r, p.getUniqueId());
+            if (!can) {
+                plugin.lang().send(p, "add.not-allowed", "region", r.getId());
+                return;
+            }
+            if (plugin.config().isBannedRegion(r.getId())) {
+                plugin.lang().send(p, "create.banned", "region", r.getId());
+                return;
+            }
+            String tname = om.ctx.get("_ue-target-name");
+            if (tname == null || tname.isEmpty()) {
+                tname = om.ctx.get("_ue-target");
+            }
+            String tuuid = om.ctx.get("_ue-target-uuid");
+            java.util.UUID tu = null;
+            if (tuuid != null) {
+                try {
+                    tu = java.util.UUID.fromString(tuuid);
+                } catch (Throwable ignored) {
+                }
+            }
+            if (tu == null && tname != null) {
+                tu = org.bukkit.Bukkit.getOfflinePlayer(tname).getUniqueId();
+            }
+            if (tu == null) {
+                return;
+            }
+            if (tname == null || tname.isEmpty()) {
+                org.bukkit.OfflinePlayer tof = org.bukkit.Bukkit.getOfflinePlayer(tu);
+                tname = tof.getName() == null ? tu.toString() : tof.getName();
+            }
+            openPlayerConfirm(p, w, r, tu, tname, "add", "member");
             return;
         }
         if (!openInfo(p, w, r)) {
@@ -3534,6 +4035,15 @@ public class MenuManager implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onChat(AsyncPlayerChatEvent e) {
         UUID id = e.getPlayer().getUniqueId();
+        FlagPrompt fp = pendingFlagInput.get(id);
+        if (fp != null) {
+            e.setCancelled(true);
+            final String text = e.getMessage().trim();
+            pendingFlagInput.remove(id);
+            final UUID pid = id;
+            plugin.getServer().getScheduler().runTask(plugin, () -> applyFlagInput(pid, fp, text));
+            return;
+        }
         AddPrompt pr = pendingAdd.get(id);
         if (pr == null) {
             return;
@@ -3636,6 +4146,17 @@ public class MenuManager implements Listener {
         AddPrompt(OpenMenu om, String kind) {
             this.om = om;
             this.kind = kind;
+        }
+    }
+
+    /** Контекст промпта «введите значение флага»: копия OpenMenu + id флага. */
+    private static class FlagPrompt {
+        final OpenMenu om;
+        final String flagId;
+
+        FlagPrompt(OpenMenu om, String flagId) {
+            this.om = om;
+            this.flagId = flagId;
         }
     }
 

@@ -85,107 +85,250 @@ flags:
   # Показывать ли уже купленные флаги в магазине красным стеклом
   # (RED_GLASS) или скрывать (HIDE, по умолчанию).
   bought-display: HIDE
-  # Цена по умолчанию для флагов, у которых нет своей цены в prices.
-  default-price: 1000
-  # Цены отдельных флагов (перебивают default-price).
-  prices:
-    pvp: 4000
-    chest-access: 2200
-    sleep: 1000
-    tnt: 20000
-    potion-splash: 15000
-    item-pickup: 5000
-    item-frame-rotation: 2500
-    item-drop: 2000
-    creeper-explosion: 20000
-    other-explosion: 25000
-    enderman-grief: 5000
-    snow-fall: 8000
-    snow-melt: 8000
-    mob-spawning: 50000
-    fire-spread: 20000
-    lava-flow: 35000
-    water-flow: 35000
-    enderpearl: 9000
-    chorus-fruit-teleport: 30000
-    interact: 2000
-    use: 2000
-    walljump: 12000
-    sleep: 7000
-    season-effects: 100000
-    sit: 10000
-    territory-visible: 50000
-    # нет в flag-grops
-    greeting: 3000
-    farewell: 3000
-    build: 8000
-    entry: 6000
-    deny-message: 7500
+  # 10-02: встроенный магазин флагов не используется. В QQRegions 1.0.0 право
+  # на флаг = бесплатное использование, а этот магазин показывает флаг только
+  # при наличии права, поэтому продать через него ничего нельзя. Базовые флаги
+  # бесплатны (config.yml flag-groups newbie), сильные продаются ниже как
+  # custom-items. Цена 0 = не продаётся.
+  # Старые цены: plugins/_backups/qqregions-flags-split-20261002/shop.yml
+  default-price: 0
+  prices: {}
 
 area-packs:
   # Пакеты площади выделения. Один пакет = один раз (max-purchases: 1).
+  # 03.10.2026: пакеты НЕ складываются с лимитом статуса (плагин берёт максимум), поэтому пакет
+  # размером <= лимита статуса закрыт плашкой в menus/blocks.yml (варианты limitN). После смены
+  # размеров/имён/цен пакетов перегенерируй меню:
+  #   python3 plugins/_backups/qqregions-useless-packs-20261003/gen_blocks_menu.py
   small:
     name: "Большая территория"
-    blocks: 20000
-    price: 5000
+    blocks: 150000
+    price: 1500
     material: GOLD_INGOT
     priority: 0
-    bought-display: HIDE
+    bought-display: RED_GLASS
   common:
     name: "Огромная территория"
-    blocks: 30000
-    price: 20000
+    blocks: 200000
+    price: 4000
     material: GOLD_INGOT
     priority: 1
-    bought-display: HIDE
+    bought-display: RED_GLASS
   large:
-    name: "Огромная территория"
-    blocks: 40000
-    price: 50000
+    name: "Гигантская территория"
+    blocks: 300000
+    price: 10000
     material: GOLD_INGOT
     priority: 2
-    bought-display: HIDE
+    bought-display: RED_GLASS
   big:
-    name: "Огромная территория"
-    blocks: 50000
-    price: 120000
+    name: "Необъятная территория"
+    blocks: 500000
+    price: 25000
     material: GOLD_INGOT
     priority: 3
-    bought-display: HIDE
+    bought-display: RED_GLASS
 
 region-packs:
   # Пакеты «+территория»: повторяемые (max-purchases: 0) или с лимитом.
   plus1:
     name: "+1 территория"
     regions: 1
-    price: 250000
+    price: 3000
     material: EMERALD
     priority: 10
   plus5:
-    name: "+2 территории"
+    name: "+5 территорий"
     regions: 5
-    price: 1500000
+    price: 12000
     material: EMERALD
     priority: 11
 
 custom-items:
-  # Пользовательские товары (вкладка «Расширения»): единоразовая выдача
-  # прав/команд. Пример ниже — выдаёт VIP-привилегию LuckPerms, если у
-  # игрока на счету >= 1000, иначе уведомляет об отказе.
-  #vip:
-  #  name: "VIP привилегия"
-  #  material: NETHER_STAR
-  #  lore:
-  #    - "&7Даёт привилегию &fVIP"
-  #  price: 5000
-  #  max-purchases: 1
-  #  bought-display: RED_GLASS
-  #  priority: 20
-  #  conditions:
-  #    - "%vault_rank%==Default"
-  #  commands:
-  #    - "message! &aПрава VIP активированы!"
-  #    - "asConsole! lp user {player} parent add vip"
-  #    - "sound! ENTITY_PLAYER_LEVELUP 1 1"
-  #  deny-cmds:
-  #    - "message! &8Нельзя купить VIP дважды."
+  # 10-02: флаги за монеты. Купленный флаг = право qqregions.flags.use.<флаг>
+  # (LuckPerms, навсегда) -> флаг появляется в /rg flags. Для всех одинаково,
+  # донатерам тоже покупать (бонус донатерам убран по просьбе 10-02).
+  # ВНИМАНИЕ, логика условий перевёрнута: conditions = «флаг УЖЕ есть»
+  # (выдан вручную, админ с *). Деньги к этому моменту уже списаны, поэтому
+  # allow-cmds (флаг есть) возвращают деньги, deny-cmds (флага нет) выдают право.
+  # Цены по шкале R=300 монет/активный час (5 000 ~ 15 ч, 20 000 ~ 45 ч).
+  # Флага season-effects на сервере нет (его не регистрирует ни один плагин) –
+  # поэтому он не продаётся.
+  flag-creeper-explosion:
+    name: "Флаг: взрывы криперов"
+    material: CREEPER_HEAD
+    price: 5000
+    max-purchases: 1
+    bought-display: RED_GLASS
+    priority: 20
+    lore:
+      - "&7Можно запретить криперам"
+      - "&7ломать блоки на территории"
+    conditions:
+      - "%luckperms_check_permission_qqregions.flags.use.creeper-explosion%"
+    allow-cmds:
+      - "asConsole! cmi money give {player} 5000 -s"
+      - "message! &7Этот флаг у тебя уже есть – 5 000 монет вернулись на счёт."
+    deny-cmds:
+      - "asConsole! lp user {player} permission set qqregions.flags.use.creeper-explosion true"
+      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "sound! ENTITY_PLAYER_LEVELUP 1 1"
+  flag-other-explosion:
+    name: "Флаг: прочие взрывы"
+    material: FIRE_CHARGE
+    price: 5000
+    max-purchases: 1
+    bought-display: RED_GLASS
+    priority: 21
+    lore:
+      - "&7Можно запретить взрывы"
+      - "&7гастов, визеров и прочие"
+    conditions:
+      - "%luckperms_check_permission_qqregions.flags.use.other-explosion%"
+    allow-cmds:
+      - "asConsole! cmi money give {player} 5000 -s"
+      - "message! &7Этот флаг у тебя уже есть – 5 000 монет вернулись на счёт."
+    deny-cmds:
+      - "asConsole! lp user {player} permission set qqregions.flags.use.other-explosion true"
+      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "sound! ENTITY_PLAYER_LEVELUP 1 1"
+  flag-tnt:
+    name: "Флаг: динамит"
+    material: TNT
+    price: 5000
+    max-purchases: 1
+    bought-display: RED_GLASS
+    priority: 22
+    lore:
+      - "&7Можно запретить взрывы"
+      - "&7динамита на территории"
+    conditions:
+      - "%luckperms_check_permission_qqregions.flags.use.tnt%"
+    allow-cmds:
+      - "asConsole! cmi money give {player} 5000 -s"
+      - "message! &7Этот флаг у тебя уже есть – 5 000 монет вернулись на счёт."
+    deny-cmds:
+      - "asConsole! lp user {player} permission set qqregions.flags.use.tnt true"
+      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "sound! ENTITY_PLAYER_LEVELUP 1 1"
+  flag-fire-spread:
+    name: "Флаг: огонь"
+    material: FLINT_AND_STEEL
+    price: 5000
+    max-purchases: 1
+    bought-display: RED_GLASS
+    priority: 23
+    lore:
+      - "&7Можно запретить огню"
+      - "&7распространяться"
+    conditions:
+      - "%luckperms_check_permission_qqregions.flags.use.fire-spread%"
+    allow-cmds:
+      - "asConsole! cmi money give {player} 5000 -s"
+      - "message! &7Этот флаг у тебя уже есть – 5 000 монет вернулись на счёт."
+    deny-cmds:
+      - "asConsole! lp user {player} permission set qqregions.flags.use.fire-spread true"
+      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "sound! ENTITY_PLAYER_LEVELUP 1 1"
+  flag-enderman-grief:
+    name: "Флаг: эндермены"
+    material: ENDER_EYE
+    price: 3000
+    max-purchases: 1
+    bought-display: RED_GLASS
+    priority: 24
+    lore:
+      - "&7Можно запретить эндерменам"
+      - "&7таскать блоки"
+    conditions:
+      - "%luckperms_check_permission_qqregions.flags.use.enderman-grief%"
+    allow-cmds:
+      - "asConsole! cmi money give {player} 3000 -s"
+      - "message! &7Этот флаг у тебя уже есть – 3 000 монет вернулись на счёт."
+    deny-cmds:
+      - "asConsole! lp user {player} permission set qqregions.flags.use.enderman-grief true"
+      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "sound! ENTITY_PLAYER_LEVELUP 1 1"
+  flag-lava-flow:
+    name: "Флаг: растекание лавы"
+    material: LAVA_BUCKET
+    price: 7500
+    max-purchases: 1
+    bought-display: RED_GLASS
+    priority: 30
+    lore:
+      - "&7Можно запретить лаве"
+      - "&7растекаться"
+    conditions:
+      - "%luckperms_check_permission_qqregions.flags.use.lava-flow%"
+    allow-cmds:
+      - "asConsole! cmi money give {player} 7500 -s"
+      - "message! &7Этот флаг у тебя уже есть – 7 500 монет вернулись на счёт."
+    deny-cmds:
+      - "asConsole! lp user {player} permission set qqregions.flags.use.lava-flow true"
+      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "sound! ENTITY_PLAYER_LEVELUP 1 1"
+  flag-water-flow:
+    name: "Флаг: растекание воды"
+    material: WATER_BUCKET
+    price: 7500
+    max-purchases: 1
+    bought-display: RED_GLASS
+    priority: 31
+    lore:
+      - "&7Можно запретить воде"
+      - "&7растекаться"
+    conditions:
+      - "%luckperms_check_permission_qqregions.flags.use.water-flow%"
+    allow-cmds:
+      - "asConsole! cmi money give {player} 7500 -s"
+      - "message! &7Этот флаг у тебя уже есть – 7 500 монет вернулись на счёт."
+    deny-cmds:
+      - "asConsole! lp user {player} permission set qqregions.flags.use.water-flow true"
+      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "sound! ENTITY_PLAYER_LEVELUP 1 1"
+  flag-mob-spawning:
+    name: "Флаг: спавн мобов"
+    material: ZOMBIE_HEAD
+    price: 10000
+    max-purchases: 1
+    bought-display: RED_GLASS
+    priority: 32
+    lore:
+      - "&7Можно запретить спавн"
+      - "&7мобов на территории"
+    conditions:
+      - "%luckperms_check_permission_qqregions.flags.use.mob-spawning%"
+    allow-cmds:
+      - "asConsole! cmi money give {player} 10000 -s"
+      - "message! &7Этот флаг у тебя уже есть – 10 000 монет вернулись на счёт."
+    deny-cmds:
+      - "asConsole! lp user {player} permission set qqregions.flags.use.mob-spawning true"
+      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "sound! ENTITY_PLAYER_LEVELUP 1 1"
+  # Платный флаг teleport-owners (08.12): позволяет ОБЫЧНЫМ владельцам (не
+  # только админам) пользоваться кнопкой «Телепорт» в info-меню — но только
+  # после того, как сам флаг куплен ЗДЕСЬ и затем ВРУЧНУЮ включён (allow) на
+  # регионе через /rg flags. В отличие от флагов выше, у teleport-owners нет
+  # "бесплатного" доступа по рангу/LuckPerms, поэтому не нужен хак
+  # charge-then-refund: max-purchases: 1 сам по себе не даст списать деньги
+  # дважды (ShopManager.buyProduct проверяет счётчик ПЕРЕД списанием), так что
+  # здесь просто один безусловный commands-блок.
+  flag-teleport-owners:
+    name: "Телепорт к владениям"
+    material: ENDER_PEARL
+    price: 200000
+    max-purchases: 1
+    bought-display: RED_GLASS
+    priority: 33
+    lore:
+      - "&7Разрешает ВЛАДЕЛЬЦАМ территории"
+      - "&7(не только админам) пользоваться"
+      - "&7кнопкой «Телепорт» в инфо-меню."
+      - "&7После покупки флаг нужно ВКЛЮЧИТЬ"
+      - "&7(allow) на своей территории —"
+      - "&7&f/rg flags&7."
+    commands:
+      - "asConsole! lp user {player} permission set qqregions.flags.use.teleport-owners true"
+      - "message! &7Флаг «Телепорт к владениям» куплен! Включай его в &f/rg flags &7на своей территории."
+      - "sound! ENTITY_PLAYER_LEVELUP 1 1"

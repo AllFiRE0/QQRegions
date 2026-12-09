@@ -49,6 +49,7 @@ public class Lang {
         if (!file.exists()) {
             plugin.saveResource("lang.yml", false);
         }
+        dev.qqregions.util.Yml.dedupeFile(plugin.getLogger(), file);
         FileConfiguration loaded = null;
         try {
             loaded = YamlConfiguration.loadConfiguration(file);

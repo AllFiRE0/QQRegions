@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -54,6 +55,7 @@ public class Config {
     private int selectCenterSlot = 4;
     private List<String> blockedCommands = new ArrayList<>();
     private boolean syncWorldEdit = true;
+    private int rebindRadius = 1000;
     private WeCompatOptions compat = new WeCompatOptions(null);
     private boolean debug;
     /** Главное меню /region: кнопка «Назад» в слоте 0 (выкл. по умолчанию). */
@@ -98,6 +100,7 @@ public class Config {
     private SelectStatusOptions selectStatus;
     /** guard: защита механик от лага (TPS/пинг), enable:false по умолчанию. */
     private GuardOptions guard;
+    private TeleportDelayOptions teleportDelay;
 
     /** menu-update.ticks: глобальный дефолт автообновления меню (тики; 0 = выкл). */
     private int menuUpdateTicks = 20;
@@ -141,6 +144,18 @@ public class Config {
     private String membersSeparator = ", ";
     private String ownedSeparator = ", ";
     private String memberedSeparator = ", ";
+    /** placeholders.parse-nested: разрешать вложенные плейсхолдеры PAPI
+     *  ({...} и %...%) внутри аргументов наших плейсхолдеров, напр.
+     *  %qqregions_region_{worldguard_region_name}_flags%. */
+    private boolean placeholdersParseNested = true;
+    /** placeholders.viewing-permission: право, которое проверяет
+     *  %qqregions_region_viewing% (yes/no). */
+    private String placeholdersViewingPermission = "qqregions.region.view";
+    /** search.cyrillic: искать территории по кириллице. По умолчанию выключено:
+     *  region-name.regex обычно разрешает только латиницу, цифры и символы. */
+    private boolean searchCyrillic = false;
+    /** GPS (config.yml -> gps). */
+    private GpsOptions gps = new GpsOptions(null);
     /** region-list.owner-color / member-color / other-color: цвета названий
      *  регионов в меню «Территория» (/region list) для владений, участий и
      *  прочих (не владелец и не участник) соответственно. */
@@ -181,7 +196,14 @@ public class Config {
             Yml.mergeDefaults(cfg, defs);
             int added = cfg.getKeys(true).size() - before;
             if (added > 0) {
-                Yml.savePreserving(file, cfg);
+                String jarText = null;
+                try (java.io.InputStream in = plugin.getResource("config.yml")) {
+                    if (in != null) {
+                        jarText = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                    }
+                } catch (Throwable ignored) {
+                }
+                Yml.savePreserving(file, cfg, jarText);
                 plugin.getLogger().info("config.yml: дописано отсутствующих ключей: " + added);
             }
         } catch (Throwable t) {
@@ -220,6 +242,12 @@ public class Config {
         membersSeparator = ph == null ? ", " : ph.getString("members-separator", ", ");
         ownedSeparator = ph == null ? ", " : ph.getString("owned-separator", ", ");
         memberedSeparator = ph == null ? ", " : ph.getString("membered-separator", ", ");
+        placeholdersParseNested = ph == null || ph.getBoolean("parse-nested", true);
+        placeholdersViewingPermission = ph == null ? "qqregions.region.view"
+                : ph.getString("viewing-permission", "qqregions.region.view");
+        ConfigurationSection searchSec = cfg.getConfigurationSection("search");
+        searchCyrillic = searchSec == null || searchSec.getBoolean("cyrillic", false);
+        gps = new GpsOptions(cfg.getConfigurationSection("gps"));
 
         ConfigurationSection rl = cfg.getConfigurationSection("region-list");
         regionListOwnerColor = rl == null ? "&e" : rl.getString("owner-color", "&e");
@@ -245,6 +273,7 @@ public class Config {
         invertWheel = cfg.getBoolean("interactive.invert-wheel", false);
         blockedCommands = new ArrayList<>(lower(cfg.getStringList("interactive.blocked-commands")));
         syncWorldEdit = cfg.getBoolean("interactive.sync-worldedit", true);
+        rebindRadius = Math.max(0, cfg.getInt("interactive.rebind-radius", 1000));
         sessionCancelOnDamage = cfg.getBoolean("interactive.damage.cancel-session", true);
         sessionProtectFromDamage = cfg.getBoolean("interactive.damage.protect-from-damage", false);
         compat = new WeCompatOptions(cfg.getConfigurationSection("compat.worldedit"));
@@ -299,6 +328,7 @@ public class Config {
         outline = new OutlineOptions(cfg.getConfigurationSection("outline"));
         selectStatus = new SelectStatusOptions(cfg.getConfigurationSection("select-status"));
         guard = new GuardOptions(cfg.getConfigurationSection("guard"));
+        teleportDelay = new TeleportDelayOptions(cfg.getConfigurationSection("teleport-delay"));
         menuUpdateTicks = Math.max(0, cfg.getInt("menu-update.ticks", 20));
         menuDebounce = cfg.getBoolean("menu-update.debounce-after-click", false);
 
@@ -393,6 +423,26 @@ public class Config {
         return memberedSeparator;
     }
 
+    /** Разрешено ли раскрывать вложенные плейсхолдеры PAPI в аргументах. */
+    public boolean placeholdersParseNested() {
+        return placeholdersParseNested;
+    }
+
+    /** Право для %qqregions_region_viewing%. */
+    public String placeholdersViewingPermission() {
+        return placeholdersViewingPermission;
+    }
+
+    /** Искать территории по кириллице (по умолчанию выключено). */
+    public boolean searchCyrillic() {
+        return searchCyrillic;
+    }
+
+    /** Параметры GPS (gps.*). */
+    public GpsOptions gps() {
+        return gps;
+    }
+
     public String regionListOwnerColor() {
         return regionListOwnerColor;
     }
@@ -461,6 +511,12 @@ public class Config {
 
     public boolean syncWorldEdit() {
         return syncWorldEdit;
+    }
+
+    /** Радиус (блоки), в котором прежние точки выделения перепривязываются к
+     *  игроку при смене режима/команде; дальше — выделение сбрасывается. 0 = выкл. */
+    public int rebindRadius() {
+        return rebindRadius;
     }
 
     /** Настройки совместимости с внешними инструментами WE/WG (compat.worldedit). */
@@ -631,6 +687,10 @@ public class Config {
     }
 
     /** Защита механик меню от лага/высокого пинга. */
+    public TeleportDelayOptions teleportDelay() {
+        return teleportDelay;
+    }
+
     public GuardOptions guard() {
         return guard;
     }
@@ -750,6 +810,16 @@ public class Config {
         public final boolean overrideCommands;
         /** Перехватываемые команды в нижнем регистре, без ведущего «/». */
         public final List<String> commandOverrides;
+        /** Встроенный список команд WE/FAWE, которые перехватываются, даже
+         *  если их нет в command-overrides (expand/chunk/pos1/...). */
+        public static final List<String> BUILT_IN_OVERRIDES = List.of(
+                "expand", "contract", "outset", "inset", "shift", "chunk",
+                "pos1", "pos2", "hpos1", "hpos2", "sel", "deselect", "gsel",
+                "set", "replace", "walls", "outline", "smooth", "move", "stack",
+                "regen", "undo", "redo", "copy", "cut", "paste", "rotate", "flip");
+        /** true — перехватывать встроенный список (BUILT_IN_OVERRIDES).
+         *  false — перехватывать ТОЛЬКО то, что перечислено в command-overrides. */
+        public final boolean builtInOverrides;
         /** true — читать выделение WorldEdit/FAWE и отдавать его как наше. */
         public final boolean importSelection;
         /** Право на импорт выделения WE (пусто = bypassPermission). */
@@ -774,8 +844,12 @@ public class Config {
                 blockedMaterials = new LinkedHashSet<>();
                 block = true;
                 overrideCommands = true;
+                builtInOverrides = true;
                 commandOverrides = new ArrayList<>();
-                commandOverrides.add("//wand");
+                // Нормализованная форма (как после разбора config.yml): в
+                // Bukkit params команда «//wand» приходит как «/wand».
+                commandOverrides.add("/wand");
+                commandOverrides.add("wand");
                 importSelection = true;
                 importPermission = "";
                 importIntervalTicks = 20;
@@ -797,6 +871,7 @@ public class Config {
             }
             block = s.getBoolean("block-worldedit-tools", true);
             overrideCommands = s.getBoolean("override-commands", true);
+            builtInOverrides = s.getBoolean("built-in-overrides", true);
             commandOverrides = new ArrayList<>();
             for (String raw : lower(s.getStringList("command-overrides"))) {
                 String c = raw == null ? "" : raw.trim();
@@ -832,6 +907,19 @@ public class Config {
             }
             String c = cmd.toLowerCase(java.util.Locale.ROOT);
             return commandOverrides.contains(c);
+        }
+
+        /**
+         * Команда из встроенного списка WE (expand/chunk/pos1/...)?
+         * Работает, только если включён built-in-overrides.
+         *
+         * @param base имя команды без ведущих слешей ("expand").
+         */
+        public boolean isBuiltInOverridden(String base) {
+            if (!overrideCommands || !builtInOverrides || base == null) {
+                return false;
+            }
+            return BUILT_IN_OVERRIDES.contains(base.trim().toLowerCase(java.util.Locale.ROOT));
         }
 
         /** Материал из списка блокировки клика? */
@@ -976,6 +1064,10 @@ public class Config {
         public final TerrainFenceOptions fence;
         /** Блоки рельефа, которые TERRITORY считает пустотой (игнорируются). */
         public final Set<Material> territoryIgnore;
+        /** Блоки, на которых «забор» (TERRITORY+BLOCKS) ВСЁ РАВНО стоит,
+         *  даже если они не непрозрачные (лёд и т.п.). Без этого поиск опоры
+         *  проваливался сквозь лёд на блок ниже — «забор падал». */
+        public final Set<Material> territoryFenceSupport;
         public final ParticleOptions particles;
 
         HighlightOptions(ConfigurationSection s) {
@@ -995,6 +1087,7 @@ public class Config {
                 terrainCacheSeconds = 3;
                 terrainDisplay = "PARTICLES";
                 territoryIgnore = Set.of();
+                territoryFenceSupport = defaultFenceSupport();
                 fence = new TerrainFenceOptions(null);
                 particles = new ParticleOptions(null);
                 return;
@@ -1022,7 +1115,7 @@ public class Config {
             showOnExit = s.getBoolean("show-on-exit", true);
             terrainCacheSeconds = Math.max(1, s.getInt("terrain-cache-seconds", 3));
             String td = s.getString("territory.display", "PARTICLES").toUpperCase(java.util.Locale.ROOT);
-            terrainDisplay = ("BLOCKS".equals(td) || "PARTICLES".equals(td)) ? td : "PARTICLES";
+            terrainDisplay = ("BLOCKS".equals(td) || "PARTICLES".equals(td) || "LINE".equals(td)) ? td : "PARTICLES";
             territoryIgnore = new HashSet<>();
             ConfigurationSection terr = s.getConfigurationSection("territory");
             if (terr != null) {
@@ -1033,8 +1126,271 @@ public class Config {
                     }
                 }
             }
+            // Опорные блоки забора: по умолчанию все виды льда (полные блоки,
+            // но прозрачные - isOccluding() == false, из-за чего забор на них
+            // проваливался ниже). Список настраивается: territory.fence-support.
+            territoryFenceSupport = new HashSet<>();
+            List<String> supportRaw = terr == null
+                    ? null : terr.getStringList("fence-support");
+            if (supportRaw == null || supportRaw.isEmpty()) {
+                territoryFenceSupport.addAll(defaultFenceSupport());
+            } else {
+                for (String v : supportRaw) {
+                    Material im = Material.matchMaterial(v == null ? "" : v.trim().toUpperCase(Locale.ROOT));
+                    if (im != null) {
+                        territoryFenceSupport.add(im);
+                    }
+                }
+            }
             fence = new TerrainFenceOptions(s.getConfigurationSection("territory.fence"));
             particles = new ParticleOptions(s.getConfigurationSection("particles"));
+        }
+
+        /** Опорные блоки забора по умолчанию: все виды льда. */
+        static Set<Material> defaultFenceSupport() {
+            Set<Material> out = new LinkedHashSet<>();
+            for (String n : new String[]{"ICE", "PACKED_ICE", "BLUE_ICE", "FROSTED_ICE"}) {
+                try {
+                    Material m = Material.matchMaterial(n);
+                    if (m != null) {
+                        out.add(m);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            return out;
+        }
+    }
+
+    /**
+     * GPS: {@code config.yml -> gps}. Боссбар с дистанцией и стрелкой либо
+     * компас через заполнитель %qqregions_gps%.
+     */
+    public static class GpsOptions {
+        public final boolean enabled;
+        /** BOSSBAR — боссбар; COMPASS — текст через %qqregions_gps%. */
+        public final boolean bossbar;
+        /** LOCATOR: метка в локаторе (нужен PacketEvents, только если true). */
+        public final boolean locator;
+        /** Цвет метки 0xRRGGBB; -1 — по умолчанию клиента. */
+        public final int locatorColor;
+        /** Стиль иконки: true — «бантик», false — обычная. */
+        public final boolean locatorBowtie;
+        /** Писать в консоль, что и куда отправлено в локатор. */
+        public final boolean locatorDebug;
+        /** Метка всегда «рядом»: крупная, не тускнеет с расстоянием. */
+        public final boolean locatorAlwaysNear;
+        public final double locatorNearDistance;
+        /** Тип GPS как написан в конфиге (для диагностики). */
+        public final String typeName;
+        /** Постоянный actionbar с дистанцией (gps.actionbar). */
+        public final boolean actionbar;
+        public final String actionbarText;
+        /** Что подставляется в {target}, если цель — координаты (для территории — её имя). */
+        public final String coordsSymbol;
+        /** Уведомления при прибытии: actionbar / title+subtitle / чат / боссбар. */
+        public final boolean arrActionbar;
+        public final String arrActionbarText;
+        public final boolean arrTitle;
+        public final String arrTitleText;
+        public final String arrSubtitleText;
+        public final int arrFadeIn;
+        public final int arrStay;
+        public final int arrFadeOut;
+        public final boolean arrChat;
+        public final String arrChatText;
+        public final boolean arrBossbar;
+        public final String arrBossbarText;
+        public final BarColor arrBossbarColor;
+        public final BarStyle arrBossbarStyle;
+        public final String compassText;
+        public final String compassArrived;
+        public final String bossbarTitle;
+        public final String bossbarArrived;
+        public final BarColor color;
+        public final BarStyle style;
+        public final int updateTicks;
+        /** Сколько живёт GPS по умолчанию (мс); 0 = без ограничения (пока не придёт/не выключат). */
+        public final long defaultDurationMillis;
+        /** Сколько держать «Вы на месте» после прибытия (мс), затем GPS выключается. */
+        public final long arrivedHoldMillis;
+        /** Радиус «прибытия» (блоков): до цели (для территории — до её границы). 16 = чанк. */
+        public final double arriveRadius;
+        /** Флаг региона, запрещающий GPS (allow = запрещён). */
+        public final String blockFlag;
+        private final Map<String, String> arrows;
+
+        GpsOptions(ConfigurationSection s) {
+            if (s == null) {
+                enabled = true;
+                bossbar = true;
+                locator = false;
+                locatorColor = -1;
+                locatorBowtie = false;
+                locatorDebug = false;
+                locatorAlwaysNear = true;
+                locatorNearDistance = 16.0D;
+                typeName = "BOSSBAR";
+                actionbar = true;
+                coordsSymbol = "ꕥ";
+                actionbarText = "До {color}&l{target} &f{blocks}";
+                arrActionbar = true;
+                arrActionbarText = "&a✔ Вы прибыли на место: &f{region}";
+                arrTitle = false;
+                arrTitleText = "&aВы прибыли";
+                arrSubtitleText = "&7{region}";
+                arrFadeIn = 10;
+                arrStay = 40;
+                arrFadeOut = 10;
+                arrChat = false;
+                arrChatText = "&aВы прибыли на место GPS-метки: &f{region}";
+                arrBossbar = false;
+                arrBossbarText = "&a✔ Вы прибыли на место: &f{region}";
+                arrBossbarColor = BarColor.GREEN;
+                arrBossbarStyle = BarStyle.SOLID;
+                compassText = "&f{arrow} &7{region} &8{distance} &7бл.";
+                compassArrived = "&a{arrow} &7Вы на месте";
+                bossbarTitle = "&f{arrow} &7{region} &8{distance} &7бл.";
+                bossbarArrived = "&a{arrow} &7Вы на месте";
+                color = BarColor.GREEN;
+                style = BarStyle.SOLID;
+                updateTicks = 10;
+                defaultDurationMillis = 0L;
+                arrivedHoldMillis = 4000L;
+                arriveRadius = 16.0D;
+                blockFlag = "gps-blocked";
+                arrows = defaultArrows();
+                return;
+            }
+            enabled = s.getBoolean("enabled", true);
+            String type = s.getString("type", "BOSSBAR");
+            typeName = String.valueOf(type);
+            coordsSymbol = s.getString("coords-symbol", "ꕥ");
+            actionbar = s.getBoolean("actionbar.enabled", true);
+            actionbarText = s.getString("actionbar.text", "До {color}&l{target} &f{blocks}");
+            arrActionbar = s.getBoolean("arrived.actionbar.enabled", true);
+            arrActionbarText = s.getString("arrived.actionbar.text", "&a✔ Вы прибыли на место: &f{region}");
+            arrTitle = s.getBoolean("arrived.title.enabled", false);
+            arrTitleText = s.getString("arrived.title.title", "&aВы прибыли");
+            arrSubtitleText = s.getString("arrived.title.subtitle", "&7{region}");
+            arrFadeIn = Math.max(0, s.getInt("arrived.title.fade-in", 10));
+            arrStay = Math.max(0, s.getInt("arrived.title.stay", 40));
+            arrFadeOut = Math.max(0, s.getInt("arrived.title.fade-out", 10));
+            arrChat = s.getBoolean("arrived.chat.enabled", false);
+            arrChatText = s.getString("arrived.chat.text", "&aВы прибыли на место GPS-метки: &f{region}");
+            arrBossbar = s.getBoolean("arrived.bossbar.enabled", false);
+            arrBossbarText = s.getString("arrived.bossbar.text", "&a✔ Вы прибыли на место: &f{region}");
+            BarColor abc = BarColor.GREEN;
+            try {
+                abc = BarColor.valueOf(s.getString("arrived.bossbar.color", "GREEN").toUpperCase(Locale.ROOT));
+            } catch (Throwable ignored) {
+            }
+            arrBossbarColor = abc;
+            BarStyle abs = BarStyle.SOLID;
+            try {
+                abs = BarStyle.valueOf(s.getString("arrived.bossbar.style", "SOLID").toUpperCase(Locale.ROOT));
+            } catch (Throwable ignored) {
+            }
+            arrBossbarStyle = abs;
+            bossbar = !"COMPASS".equalsIgnoreCase(type) && !"LOCATOR".equalsIgnoreCase(type);
+            locator = "LOCATOR".equalsIgnoreCase(type) && s.getBoolean("locator.enabled", true);
+            locatorColor = parseRgb(s.getString("locator.color", ""));
+            locatorDebug = s.getBoolean("locator.debug", false);
+            locatorAlwaysNear = s.getBoolean("locator.always-near", true);
+            locatorNearDistance = Math.max(2.0D, s.getDouble("locator.near-distance", 16.0D));
+            locatorBowtie = "BOWTIE".equalsIgnoreCase(s.getString("locator.style", "DEFAULT"));
+            compassText = s.getString("compass.text",
+                    "&f{arrow} &7{region} &8{distance} &7бл.");
+            compassArrived = s.getString("compass.arrived-text", "&a{arrow} &7Вы на месте");
+            bossbarTitle = s.getString("bossbar.title",
+                    "&f{arrow} &7{region} &8{distance} &7бл.");
+            bossbarArrived = s.getString("bossbar.arrived-title", "&a{arrow} &7Вы на месте");
+            BarColor c = BarColor.GREEN;
+            try {
+                c = BarColor.valueOf(s.getString("bossbar.color", "GREEN").toUpperCase(Locale.ROOT));
+            } catch (Throwable ignored) {
+            }
+            color = c;
+            BarStyle st = BarStyle.SOLID;
+            try {
+                st = BarStyle.valueOf(s.getString("bossbar.style", "SOLID").toUpperCase(Locale.ROOT));
+            } catch (Throwable ignored) {
+            }
+            style = st;
+            updateTicks = Math.max(1, s.getInt("bossbar.update-ticks", 10));
+            long dd = dev.qqregions.util.Dur.parseMillis(s.getString("default-duration", "0"));
+            defaultDurationMillis = Math.max(0L, dd);
+            long ah = dev.qqregions.util.Dur.parseMillis(s.getString("arrived-hold", "4s"));
+            arrivedHoldMillis = ah < 0L ? 4000L : ah;
+            arriveRadius = Math.max(0.5D, s.getDouble("arrive-radius", 16.0D));
+            blockFlag = s.getString("block-flag", "gps-blocked");
+            ConfigurationSection a = s.getConfigurationSection("arrows");
+            arrows = defaultArrows();
+            if (a != null) {
+                for (String k : ARROW_KEYS) {
+                    String v = a.getString(k, null);
+                    if (v != null && !v.isEmpty()) {
+                        arrows.put(k, v);
+                    }
+                }
+            }
+        }
+
+        /** #RRGGBB / RRGGBB или имя цвета; иначе -1. */
+        public static int parseRgb(String v) {
+            if (v == null) {
+                return -1;
+            }
+            String t = v.trim().toUpperCase(Locale.ROOT);
+            if (t.isEmpty()) {
+                return -1;
+            }
+            switch (t) {
+                case "RED": return 0xFF5555;
+                case "GREEN": return 0x55FF55;
+                case "BLUE": return 0x5555FF;
+                case "YELLOW": return 0xFFFF55;
+                case "AQUA": return 0x55FFFF;
+                case "PURPLE": return 0xAA00AA;
+                case "PINK": return 0xFF55FF;
+                case "ORANGE": return 0xFFAA00;
+                case "WHITE": return 0xFFFFFF;
+                case "GRAY": return 0xAAAAAA;
+                default: break;
+            }
+            if (t.startsWith("#")) {
+                t = t.substring(1);
+            }
+            try {
+                return t.length() == 6 ? Integer.parseInt(t, 16) : -1;
+            } catch (NumberFormatException e) {
+                return -1;
+            }
+        }
+
+        private static final String[] ARROW_KEYS = {
+                "forward", "forward-right", "right", "back-right",
+                "back", "back-left", "left", "forward-left", "arrived"
+        };
+
+        private static Map<String, String> defaultArrows() {
+            Map<String, String> m = new HashMap<>();
+            m.put("forward", "⬆");
+            m.put("forward-right", "⬈");
+            m.put("right", "⮕");
+            m.put("back-right", "⬊");
+            m.put("back", "⬇");
+            m.put("back-left", "⬋");
+            m.put("left", "⬅");
+            m.put("forward-left", "⬉");
+            m.put("arrived", "⬆");
+            return m;
+        }
+
+        /** Символ стрелки по ключу. */
+        public String arrow(String key) {
+            String v = arrows.get(key);
+            return v == null ? "" : v;
         }
     }
 
@@ -1064,6 +1420,44 @@ public class Config {
         public final double acrossOffset;
         /** Светиться ли (glow) в цвет highlight.particles.dust-color. */
         public final boolean glow;
+        /** Целый шаг между столбиками вдоль границы (1 = каждый блок, 2 = каждый второй...). */
+        public final int step;
+        /** Горизонтальный радиус подсветки вокруг игрока (блоки, 8..128). */
+        public final int radiusH;
+        /** Вертикальный радиус подсветки вокруг игрока (блоки, 4..128). */
+        public final int radiusV;
+        /** Пересчёт набора столбиков, когда игрок сместился на столько блоков. */
+        public final int moveRecalc;
+        /** Принудительный пересчёт/«лечение» не реже, чем раз в N мс. */
+        public final long recalcMillis;
+        /** LINE: частиц на один блок границы (1..8). */
+        public final int lineDensity;
+        /** LINE: размер частицы DUST. */
+        public final float lineSize;
+        /** LINE: подъём линии над верхней гранью блока (в блоках). */
+        public final double lineLift;
+        /** LINE: потолок частиц на игрока за один кадр. */
+        public final int lineMaxParticles;
+        /** LINE: сдвиг линии ВНУТРЬ региона (блоки), чтобы её не «съедали» блоки за границей. */
+        public final double lineInset;
+        /** LINE: радиус показа вокруг игрока (блоки; частицы видны примерно до 32). */
+        public final int lineRadius;
+        /** LINE: как часто посылать частицы (серверные тики, шаг 5). */
+        public final int lineUpdateTicks;
+        /** LINE: STEADY — ровное горение, PULSE — плавное угасание и появление. */
+        public final String lineMode;
+        /** LINE (PULSE): период одного цикла угасания/появления, секунды. */
+        public final double linePulseSeconds;
+        /** LINE: добавлять «светящиеся» частицы к линии. */
+        public final boolean lineGlow;
+        /** LINE: тип свечения (частица без данных: GLOW, END_ROD, ELECTRIC_SPARK...). */
+        public final org.bukkit.Particle lineGlowParticle;
+        /** LINE: светящаяся частица на каждую N-ю точку линии. */
+        public final int lineGlowEvery;
+        /** LINE: сколько мс показывать после ВХОДА/ВЫХОДА игрока из региона. */
+        public final long lineAutoMillis;
+        /** LINE: сколько мс показывать при ПРИНУДИТЕЛЬНОЙ подсветке (меню, /region visible). */
+        public final long lineForceMillis;
         /** Стиль забора для ЧУЖИХ регионов. */
         public final FenceRoleStyle foreign;
         /** Стиль забора для регионов, где игрок УЧАСТНИК. */
@@ -1075,10 +1469,13 @@ public class Config {
         public static final class FenceRoleStyle {
             public final Material material;
             public final boolean glow;
+            /** Цвет линии-частиц (territory.display: LINE) для этой роли. */
+            public final Color lineColor;
 
-            FenceRoleStyle(Material material, boolean glow) {
+            FenceRoleStyle(Material material, boolean glow, Color lineColor) {
                 this.material = material;
                 this.glow = glow;
+                this.lineColor = lineColor;
             }
         }
 
@@ -1098,26 +1495,57 @@ public class Config {
             width = Math.max(0.05, s == null ? 0.3 : s.getDouble("width", 0.3));
             thickness = Math.max(0.05, s == null ? 0.3 : s.getDouble("thickness", 0.3));
             spacing = Math.max(0.1, s == null ? 1.0 : s.getDouble("spacing", 1.0));
+            // Шаг — целое число блоков (ключ step; старый spacing читается как fallback).
+            step = Math.max(1, (int) Math.round(s == null ? 1.0 : s.getDouble("step", spacing)));
+            radiusH = Math.max(8, Math.min(128, s == null ? 48 : s.getInt("radius-horizontal", 48)));
+            radiusV = Math.max(4, Math.min(128, s == null ? 32 : s.getInt("radius-vertical", 32)));
+            moveRecalc = Math.max(1, s == null ? 6 : s.getInt("move-recalc-blocks", 6));
+            recalcMillis = Math.max(1, s == null ? 10 : s.getInt("recalc-seconds", 10)) * 1000L;
+            ConfigurationSection ln = s == null ? null : s.getConfigurationSection("line");
+            lineDensity = Math.max(1, Math.min(8, ln == null ? 2 : ln.getInt("density", 2)));
+            lineSize = (float) Math.max(0.1, ln == null ? 0.8 : ln.getDouble("size", 0.8));
+            lineLift = ln == null ? 0.05 : ln.getDouble("lift", 0.05);
+            lineMaxParticles = Math.max(50, ln == null ? 800 : ln.getInt("max-particles", 800));
+            lineInset = Math.max(0.0, Math.min(0.49, ln == null ? 0.1 : ln.getDouble("inset", 0.1)));
+            lineRadius = Math.max(4, Math.min(128, ln == null ? 24 : ln.getInt("radius", 24)));
+            lineUpdateTicks = Math.max(1, ln == null ? 5 : ln.getInt("update-ticks", 5));
+            String lm = ln == null ? "STEADY" : ln.getString("mode", "STEADY");
+            lineMode = "PULSE".equalsIgnoreCase(lm) ? "PULSE" : "STEADY";
+            linePulseSeconds = Math.max(0.5, ln == null ? 3.0 : ln.getDouble("pulse-seconds", 3.0));
+            ConfigurationSection lg = ln == null ? null : ln.getConfigurationSection("glow");
+            lineGlow = lg != null && lg.getBoolean("enabled", false);
+            org.bukkit.Particle gp = org.bukkit.Particle.GLOW;
+            if (lg != null) {
+                try {
+                    gp = org.bukkit.Particle.valueOf(lg.getString("particle", "GLOW").toUpperCase(java.util.Locale.ROOT));
+                } catch (IllegalArgumentException ignored) {
+                    gp = org.bukkit.Particle.GLOW;
+                }
+            }
+            lineGlowParticle = gp;
+            lineGlowEvery = Math.max(1, lg == null ? 3 : lg.getInt("every", 3));
+            lineAutoMillis = Math.max(1, ln == null ? 10 : ln.getInt("auto-seconds", 10)) * 1000L;
+            lineForceMillis = Math.max(1, ln == null ? 30 : ln.getInt("force-seconds", 30)) * 1000L;
             offset = s == null ? -0.5 : s.getDouble("offset", -0.5);
             alongOffset = s == null ? 0.0 : s.getDouble("along-offset", 0.0);
             // 0.5 = центр штакетины на ЛИНИИ границы региона (внешняя грань
             // пограничного блока): забор стоит ровно по контуру региона,
             // пол-внутрь/пол-наружу. 0.0 = центр ПЕЧАТНОГО БЛОКА, т.е.
             // на полблока ВНУТРЬ от контура (визуально «съезжает»).
-            acrossOffset = s == null ? 0.5 : s.getDouble("across-offset", 0.5);
+            acrossOffset = s == null ? 0.0 : s.getDouble("across-offset", 0.0);
             glow = s == null || s.getBoolean("glow", true);
             // Роли: вложенные секции owner/member/foreign с собственными
             // material/glow; при отсутствии своих значений берется базовая пара.
-            foreign = style(s, "foreign", material, glow);
-            member = style(s, "member", material, glow);
-            owner = style(s, "owner", material, glow);
+            foreign = style(s, "foreign", material, glow, Color.fromRGB(0xFFFFFF));
+            member = style(s, "member", material, glow, Color.fromRGB(0x32CD32));
+            owner = style(s, "owner", material, glow, Color.fromRGB(0xFFD700));
         }
 
         private static FenceRoleStyle style(ConfigurationSection s, String role,
-                                            Material baseMat, boolean baseGlow) {
+                                            Material baseMat, boolean baseGlow, Color defLine) {
             ConfigurationSection r = s == null ? null : s.getConfigurationSection(role);
             if (r == null) {
-                return new FenceRoleStyle(baseMat, baseGlow);
+                return new FenceRoleStyle(baseMat, baseGlow, defLine);
             }
             Material mat = baseMat;
             if (r.getString("material") != null) {
@@ -1126,7 +1554,8 @@ public class Config {
                     mat = mm;
                 }
             }
-            return new FenceRoleStyle(mat, r.getBoolean("glow", baseGlow));
+            Color line = Colors.bukkit(r.getString("line-color", null), defLine);
+            return new FenceRoleStyle(mat, r.getBoolean("glow", baseGlow), line);
         }
     }
 
@@ -1278,6 +1707,60 @@ public class Config {
             } catch (Throwable t) {
                 return 20.0;
             }
+        }
+    }
+
+    /**
+     * Задержка перед телепортом (кнопка «телепорт» в info-меню, флаг
+     * teleport-owners и любой другой платный/отложенный телепорт).
+     *   enabled            — включена ли задержка вообще (false = телепорт мгновенно)
+     *   seconds            — сколько секунд ждать перед телепортом (по умолчанию 10)
+     *   actionbar          — текст-шаблон обратного отсчёта в actionbar; поддерживает
+     *                        {seconds} — сколько секунд осталось
+     *   cancel.on-damage        — отменять при получении урона
+     *   cancel.on-deal-damage   — отменять, если игрок сам кого-то ударил
+     *   cancel.on-move          — отменять при любом перемещении (смена X/Y/Z, не только взгляд)
+     *   cancel.on-quit          — отменять (без сообщения, игрок уже не онлайн) при выходе с сервера
+     *   cancel.on-death         — отменять при смерти
+     *   cancel.on-teleport      — отменять, если игрока телепортировали чем-то другим
+     */
+    public static class TeleportDelayOptions {
+        public final boolean enabled;
+        public final int seconds;
+        public final String actionbar;
+        public final boolean cancelOnDamage;
+        public final boolean cancelOnDealDamage;
+        public final boolean cancelOnMove;
+        public final boolean cancelOnQuit;
+        public final boolean cancelOnDeath;
+        public final boolean cancelOnTeleport;
+        public final String cancelMessage;
+
+        TeleportDelayOptions(ConfigurationSection s) {
+            if (s == null) {
+                enabled = true;
+                seconds = 10;
+                actionbar = "&eТелепорт через &f{seconds} &eсек...";
+                cancelOnDamage = true;
+                cancelOnDealDamage = true;
+                cancelOnMove = true;
+                cancelOnQuit = true;
+                cancelOnDeath = true;
+                cancelOnTeleport = true;
+                cancelMessage = "&cТелепорт отменён.";
+                return;
+            }
+            enabled = s.getBoolean("enabled", true);
+            seconds = Math.max(0, s.getInt("seconds", 10));
+            actionbar = s.getString("actionbar", "&eТелепорт через &f{seconds} &eсек...");
+            ConfigurationSection c = s.getConfigurationSection("cancel");
+            cancelOnDamage = c == null || c.getBoolean("on-damage", true);
+            cancelOnDealDamage = c == null || c.getBoolean("on-deal-damage", true);
+            cancelOnMove = c == null || c.getBoolean("on-move", true);
+            cancelOnQuit = c == null || c.getBoolean("on-quit", true);
+            cancelOnDeath = c == null || c.getBoolean("on-death", true);
+            cancelOnTeleport = c == null || c.getBoolean("on-teleport", true);
+            cancelMessage = s.getString("cancel-message", "&cТелепорт отменён.");
         }
     }
 

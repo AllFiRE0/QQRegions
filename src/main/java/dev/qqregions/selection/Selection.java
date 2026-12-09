@@ -154,6 +154,14 @@ public class Selection {
         return s;
     }
 
+    /** Копия выделения с отметкой «последней поставлена точка 1|2»
+     *  (цвет объёма подсветки берётся из неё). */
+    public Selection withLastPoint(int index) {
+        Selection s = new Selection(world, pos1, pos2);
+        s.lastPoint = index == 1 ? 1 : 2;
+        return s;
+    }
+
     /** Проверка, что внутри выделения нет других выделений/путем сравнения. */
     public boolean sameAs(Selection other) {
         return other != null

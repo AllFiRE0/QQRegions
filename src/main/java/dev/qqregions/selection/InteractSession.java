@@ -100,6 +100,7 @@ public class InteractSession {
         inv.setItemInOffHand(null);
         renderButtons();
         inv.setHeldItemSlot(plugin.config().buttonSlot("select"));
+        rebindExisting();
         plugin.lang().send(player, "select.interactive-on");
         plugin.lang().sendMsg(player, "select.interactive-help");
         plugin.dbg("session start: " + player.getName() + " @" + world.getName()
@@ -264,10 +265,38 @@ public class InteractSession {
         }
     }
 
+    /**
+     * Перепривязка при смене режима: подхватываем выделение WE/FAWE (если у нас
+     * своего ещё нет), а прежние точки дальше interactive.rebind-radius
+     * сбрасываем полностью. Уцелевшие точки продолжает редактировать новый
+     * режим — новые точки при этом не создаются.
+     */
+    private void rebindExisting() {
+        try {
+            plugin.toolGuard().selectionFor(player);
+        } catch (Throwable t) {
+            plugin.dbg("rebind: WE adopt failed for " + player.getName() + ": " + t);
+        }
+        if (plugin.selections().dropIfFar(player)) {
+            selectingMode = false;
+            resetWheelAcc();
+            renderButtons();
+        }
+    }
+
+    /** Убрать всю подсветку и WE-селекцию сессии (полный сброс границ). */
+    public void dropVisuals() {
+        view.cleanup();
+        view.forgetFrame();
+        hideBar();
+        plugin.toolGuard().clearWe(player);
+    }
+
     /** Кнопки «точка 1/2»: как /region select point — берём блок по прицелу
      *  (не дальше interactive.select-point-max-distance), иначе позицию игрока.
      *  Работает и в воздухе, и по блоку. */
     private void setPoint(int which) {
+        rebindExisting();
         Block target = player.getTargetBlockExact(plugin.config().pointMaxDistance());
         BlockVector3 pos = target != null
                 ? BlockVector3.at(target.getX(), target.getY(), target.getZ())
@@ -279,6 +308,7 @@ public class InteractSession {
     /** Топор: точка ставится на блок, по которому физически кликнули (блок
      *  рядом с игроком, как //pos1|2). Клик в воздухе ничего не делает. */
     private void setPointOn(int x, int y, int z, int which) {
+        rebindExisting();
         applyPoint(which, BlockVector3.at(x, y, z));
     }
 
@@ -317,6 +347,13 @@ public class InteractSession {
         selectingMode = !selectingMode;
         plugin.dbg("toggleSelect -> " + selectingMode);
         if (selectingMode) {
+            rebindExisting();
+            selectingMode = true;   // rebindExisting мог сбросить режим при полном сбросе
+        }
+        // Смена режима: подсветка перерисовывается с нуля, старый контур не остаётся.
+        view.cleanup();
+        view.forgetFrame();
+        if (selectingMode) {
             SelectionManager mgr = plugin.selections();
             if (mgr.get(player) == null) {
                 // Первая точка — на теле игрока, вторая — в ногах; дальше свободно.
@@ -334,10 +371,15 @@ public class InteractSession {
                 "point", plugin.lang().fmt("select.point-" + activePoint));
     }
 
+    /** «Выбрать границы заново»: сбрасываются ВСЕ границы — выделение,
+     *  подсветка сессии/команд и WE-селекция; режим колеса выключается. */
     private void reset() {
-        BlockVector3 feet = feet(player);
-        plugin.selections().set(player, new Selection(player.getWorld(), feet, feet));
-        syncWorldEdit();
+        plugin.selections().resetBorders(player);
+        resetWheelAcc();
+        if (selectingMode) {
+            selectingMode = false;
+            renderButtons();
+        }
         plugin.lang().send(player, "select.reset");
     }
 
@@ -407,6 +449,8 @@ public class InteractSession {
     /** ЛКМ+Шифт: подтвердить выделение и вернуться к четырём кнопкам. */
     private void confirm() {
         selectingMode = false;
+        view.cleanup();
+        view.forgetFrame();
         renderButtons();
         invHoldSelectSlot();
         syncWorldEdit();

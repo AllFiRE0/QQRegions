@@ -3,6 +3,7 @@ package dev.qqregions.compat;
 import com.sk89q.worldedit.LocalSession;
 import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
+import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.regions.CuboidRegion;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.world.item.ItemType;
@@ -148,11 +149,15 @@ public final class WeCompat {
     // ---------- выделение ----------
 
     /**
-     * Текущее выделение игрока в WorldEdit как наш Selection
-     * (только кубоид — иначе границы неоднозначны). null, если выделения
-     * нет, оно не кубоидное или WE недоступен.
+     * Точки выделения WorldEdit (pos1/pos2) В ПОРЯДКЕ, в каком их ставили
+     * игрок (топориком //wand или командами //pos1|//pos2). null — выделения
+     * нет, оно не кубоидное или WE недоступно.
+     *
+     * <p>Важно: {@code CuboidRegion.getPos1()/getPos2()} возвращают ИСХОДНЫЕ
+     * точки (не min/max), поэтому «первый клик» админа становится первой
+     * точкой выделения QQRegions — так же, как при /rg select pos1|pos2.
      */
-    public Selection selection(Player player) {
+    public BlockVector3[] points(Player player) {
         LocalSession s = session(player);
         if (s == null) {
             return null;
@@ -164,25 +169,48 @@ public final class WeCompat {
             if (!(region instanceof CuboidRegion box)) {
                 return null;
             }
-            return new Selection(player.getWorld(),
-                    box.getMinimumPoint(), box.getMaximumPoint());
+            BlockVector3 p1 = box.getPos1();
+            BlockVector3 p2 = box.getPos2();
+            if (p1 == null || p2 == null) {
+                return null;
+            }
+            return new BlockVector3[]{p1, p2};
         } catch (Throwable t) {
             // IncompleteRegionException и прочее — просто «выделения нет».
             return null;
         }
     }
 
+    /**
+     * Текущее выделение игрока в WorldEdit как наш Selection
+     * (только кубоид — иначе границы неоднозначны). null, если выделения
+     * нет, оно не кубоидное или WE недоступен.
+     */
+    public Selection selection(Player player) {
+        BlockVector3[] pts = points(player);
+        if (pts == null) {
+            return null;
+        }
+        return new Selection(player.getWorld(), pts[0], pts[1]);
+    }
+
     /** Сигнатура выделения WorldEdit — для отслеживания изменений (tick-импорт). */
     public String signature(Player player) {
-        Selection sel = selection(player);
-        return sel == null ? null
-                : sel.getWorld().getName() + '|' + sel.min() + '|' + sel.max();
+        BlockVector3[] pts = points(player);
+        if (pts == null) {
+            return null;
+        }
+        return player.getWorld().getName() + '|' + pts[0] + '|' + pts[1];
     }
 
     /**
      * Импортировать выделение WorldEdit в наше, если оно изменилось с
      * прошлой проверки. Так админ, выделив область топором //wand, видит
      * у нас то же выделение (и может создать регион через /rg create).
+     *
+     * <p>Импортируются ИСХОДНЫЕ точки WE (pos1/pos2), а не min/max: первый
+     * клик топором становится первой точкой выделения QQRegions — так же,
+     * как при /rg select pos1|pos2.
      *
      * <p>Пропускается, если у игрока идёт наша интерактивная сессия: там
      * источник истины — наши кнопки, а не чужой топор.
@@ -192,14 +220,28 @@ public final class WeCompat {
     public boolean importIfChanged(Player player) {
         if (plugin.selections().session(player) != null) {
             // Наша сессия владеет выделением — чужой инструмент не трогаем.
+            // Сигнатуру запоминаем, чтобы после конца сессии старое выделение
+            // WE не затерло то, что игрок выбрал в интерактивном режиме.
             lastImported.put(player.getUniqueId(), signature(player));
             return false;
         }
         String sig = signature(player);
         String prev = lastImported.get(player.getUniqueId());
-        if (sig == null || sig.equals(prev)) {
+        if (sig == null) {
+            // Выделения WE нет — забываем прошлый сигнал, чтобы следующее
+            // появление выделения считалось изменением.
+            if (prev != null) {
+                lastImported.remove(player.getUniqueId());
+            }
             return false;
         }
+        if (sig.equals(prev)) {
+            // Выделение WE не менялось с прошлой проверки - ничего не делаем.
+            // Важно: так мы НЕ затираем выделение QQRegions, если игрок менял
+            // его своими командами (/rg select ...) - сигнал WE тот же.
+            return false;
+        }
+        lastImported.put(player.getUniqueId(), sig);
         Selection sel = selection(player);
         if (sel == null) {
             return false;
@@ -207,15 +249,62 @@ public final class WeCompat {
         SelectionManager mgr = plugin.selections();
         Selection current = mgr.get(player);
         if (current != null && current.sameAs(sel)) {
-            // Уже то же самое — просто запоминаем, чтобы не проверять снова.
-            lastImported.put(player.getUniqueId(), sig);
+            // Уже то же самое - просто запомнили сигнал.
             return false;
         }
-        mgr.set(player, mgr.clampToWorld(sel));
-        lastImported.put(player.getUniqueId(), sig);
+        Selection next = mgr.clampToWorld(sel);
+        // Какая точка изменилась - та и «последняя поставленная» (цвет объёма).
+        int lastPoint = 2;
+        if (current != null && !current.getPos(1).equals(next.getPos(1))) {
+            lastPoint = 1;
+        }
+        mgr.set(player, next.withLastPoint(lastPoint));
         mgr.touch(player);
         plugin.dbg("WE selection imported for " + player.getName() + ": " + sig);
         return true;
+    }
+
+    /**
+     * Записать наше выделение в WE-селекцию игрока (исходные pos1/pos2, порядок
+     * точек сохраняется), чтобы sVis/WE не показывали устаревшую область.
+     * Сигнатуру запоминаем — наша же запись не импортируется обратно.
+     */
+    public boolean push(Player player, Selection sel) {
+        if (sel == null || !available()) {
+            return false;
+        }
+        try {
+            LocalSession s = session(player);
+            if (s == null) {
+                return false;
+            }
+            com.sk89q.worldedit.world.World w = BukkitAdapter.adapt(sel.getWorld());
+            s.setRegionSelector(w, new com.sk89q.worldedit.regions.selector.CuboidRegionSelector(
+                    w, sel.getPos(1), sel.getPos(2)));
+            lastImported.put(player.getUniqueId(), signature(player));
+            return true;
+        } catch (Throwable t) {
+            plugin.dbg("WE push failed for " + player.getName() + ": " + t);
+            return false;
+        }
+    }
+
+    /** Очистить WE-селекцию игрока (полный сброс границ). */
+    public void clearSelector(Player player) {
+        if (!available()) {
+            return;
+        }
+        try {
+            LocalSession s = session(player);
+            if (s == null) {
+                return;
+            }
+            com.sk89q.worldedit.world.World w = BukkitAdapter.adapt(player.getWorld());
+            s.getRegionSelector(w).clear();
+            lastImported.remove(player.getUniqueId());
+        } catch (Throwable t) {
+            plugin.dbg("WE clear failed for " + player.getName() + ": " + t);
+        }
     }
 
     /** Забыть последнее импортированное выделение (выход/смена мира/сброс). */

@@ -68,9 +68,29 @@ public final class Msg {
         return LEGACY.deserialize(Colors.toLegacy(protectHex(raw, false)));
     }
 
-    /** Сериализует компонент обратно в строку с '§'. */
+    /** Сериализует компонент обратно в строку с '&' (внутренний legacy-формат плагина). */
     public static String toLegacy(Component c) {
         return LEGACY.serialize(c);
+    }
+
+    /** Ванильный legacy-формат с '\u00a7' (и hex как \u00a7x\u00a7R\u00a7R...) - для боссбаров и заполнителей. */
+    private static final LegacyComponentSerializer SECTION = LegacyComponentSerializer.builder()
+            .character('\u00a7')
+            .hexColors()
+            .useUnusualXRepeatedCharacterHexFormat()
+            .build();
+
+    /**
+     * Любой поддерживаемый формат цвета (&f, &#RRGGBB, #RRGGBB, {#RRGGBB},
+     * &lt;color:#..&gt;, &lt;gradient:..&gt;, ...) -&gt; строка с '\u00a7', которую
+     * понимают боссбары Bukkit и потребители PlaceholderAPI (скорборд, TAB...).
+     * Нужна там, где сырые '&amp;f' выводились бы как текст.
+     */
+    public static String toSection(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        return SECTION.serialize(color(raw));
     }
 
     /** Палитра-парсер (совместимость): любой формат -> awt Color, fallback зелёный. */

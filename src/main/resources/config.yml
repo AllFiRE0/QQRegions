@@ -11,6 +11,7 @@
 # выше, чем в вашем файле, config.yml пересоздаётся из новых дефолтов
 # автоматически (старый файл остаётся как config.yml.old). Значения ниже
 # — уже настроенный дефолт, повторно вводить их не нужно.
+# ============================================================
 config-version: 16
 
 # ------------------------------------------------------------
@@ -18,15 +19,15 @@ config-version: 16
 # ниже подключаются/убираются при каждом /region reload.
 # ------------------------------------------------------------
 command:
-  name: "region"
+  name: region
   aliases:
-    - "territory"
-    - "tr"
-    - "rg"
-    - "region"
-    - "regions"
-    - "private"
-    - "zone"
+  - territory
+  - tr
+  - rg
+  - region
+  - regions
+  - private
+  - zone
 
 # ------------------------------------------------------------
 # Отладка: подробные сообщения в консоль для всех механик
@@ -40,20 +41,25 @@ debug: false
 restrictions:
   # Миры, в которых плагин полностью выключен.
   disabled-worlds:
-    - "test"
-    - "test1"
+  - test
+  - test1
   # Территории, с которыми нельзя работать (создавать/удалять/редактировать).
   # Например global, spawn, jail, pvp. Работает по нижнему регистру.
   banned-regions:
-    - "global"
-    - "spawn"
-    - "jail"
-    - "pvp"
-    - "__global__"
-    - "pvparena"
-    - "arena"
-    - "pvp_arena"
-    - "mine"
+  - global
+  - spawn
+  - jail
+  - pvp
+  - __global__
+  - pvparena
+  - arena
+  - pvp_arena
+  - new_spawn
+  - new-spawn
+  - spawn-pvp
+  - spawn_pvp
+  - tntrun
+  - mine
 
 # ------------------------------------------------------------
 # PlaceholderAPI интеграция (раздел %qqregions_*%).
@@ -67,10 +73,12 @@ restrictions:
 # ------------------------------------------------------------
 placeholders:
   enabled: true
-  owners-separator: ", "
-  members-separator: ", "
-  owned-separator: ", "
-  membered-separator: ", "
+  owners-separator: ', '
+  members-separator: ', '
+  owned-separator: ', '
+  membered-separator: ', '
+  parse-nested: true
+  viewing-permission: qqregions.region.view
 
 # ------------------------------------------------------------
 # Название территории
@@ -79,7 +87,7 @@ region-name:
   # Регулярное выражение допустимого названия. И как общий формат,
   # и как проверка при интерактивном вводе имени.
   # Русский + Английский "[A-Za-zА-Яа-я0-9_-]{3,32}"
-  regex: "[A-Za-z0-9_-]{3,32}"
+  regex: '[A-Za-z0-9_-]{3,32}'
   # WorldGuard хранит названия только строчными буквами.
   force-lowercase: true
 
@@ -95,9 +103,9 @@ region-name:
 # (highlight.territory.fence.owner = жёлтый, .member = лаймовый).
 # ------------------------------------------------------------
 region-list:
-  owner-color: "&e"
-  member-color: "&a"
-  other-color: "&7"
+  owner-color: '&e'
+  member-color: '&a'
+  other-color: '&7'
 
 # ------------------------------------------------------------
 # Шаблоны прав выделения.
@@ -108,12 +116,34 @@ region-list:
 # ------------------------------------------------------------
 selection-templates:
   default:
-    permission: ""          # или, например, "qqregions.template.default"
-    placeholder: ""         # например "%auraskills_power%>=1"
+    permission: '' # или, например, "qqregions.template.default"
+    placeholder: '' # например "%auraskills_power%>=1"
     priority: 1
-    max-blocks: 10000
+    max-blocks: 100000
     min-blocks: 100
     chunks: 16
+  # Донат-шаблоны (29.09.2026): как пакеты площади 150k/200k/300k из shop.yml (берётся максимум, не сумма).
+  donate1:
+    permission: qqregions.template.donate1
+    placeholder: ''
+    priority: 10
+    max-blocks: 150000
+    min-blocks: 100
+    chunks: 16
+  donate2:
+    permission: qqregions.template.donate2
+    placeholder: ''
+    priority: 20
+    max-blocks: 200000
+    min-blocks: 100
+    chunks: 24
+  donate3:
+    permission: qqregions.template.donate3
+    placeholder: ''
+    priority: 30
+    max-blocks: 300000
+    min-blocks: 100
+    chunks: 32
 #  Пример для группы от LuckPerms:
 #  vip:
 #    permission: "luckperms.vip"
@@ -123,6 +153,17 @@ selection-templates:
 #    min-blocks: 200
 #    chunks: 32
 
+# ------------------------------------------------------------
+# Интерактивное выделение (команда /region select без аргументов)
+# ------------------------------------------------------------
+#  Пример для группы от LuckPerms:
+#  vip:
+#    permission: "luckperms.vip"
+#    placeholder: ""
+#    priority: 10
+#    max-blocks: 50000
+#    min-blocks: 200
+#    chunks: 32
 # ------------------------------------------------------------
 # Интерактивное выделение (команда /region select без аргументов)
 # ------------------------------------------------------------
@@ -155,7 +196,7 @@ interactive:
       # и texture: <base64 value текстуры>. Обычный материал не пишется, если
       # задана texture (иконка всегда головка).
       material: PLAYER_HEAD
-      texture: "ewogICJ0aW1lc3RhbXAiIDogMTc5MDIyMDAwMzM4MCwKICAicHJvZmlsZUlkIiA6ICIyYjcyZWYyYWUzMmQ0Zjc1OGEyMThlMDI4MTViYmNjZSIsCiAgInByb2ZpbGVOYW1lIiA6ICJ2b2xrb2RhZl82MyIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS83ZjY4NjU5ZWJiZjJiZmI5MTM5NTFmZjM0NGU0YzQyZDBlNTJlYmJhMzMyOGYzYmVkMTgzYTc1OThkODRmNzEiCiAgICB9CiAgfQp9"
+      texture: ewogICJ0aW1lc3RhbXAiIDogMTc5MDIyMDAwMzM4MCwKICAicHJvZmlsZUlkIiA6ICIyYjcyZWYyYWUzMmQ0Zjc1OGEyMThlMDI4MTViYmNjZSIsCiAgInByb2ZpbGVOYW1lIiA6ICJ2b2xrb2RhZl82MyIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS83ZjY4NjU5ZWJiZjJiZmI5MTM5NTFmZjM0NGU0YzQyZDBlNTJlYmJhMzMyOGYzYmVkMTgzYTc1OThkODRmNzEiCiAgICB9CiAgfQp9
       slot: 1
     axe:
       # Топор как в WorldGuard: ЛКМ — точка 1, ПКМ — точка 2 на блоке,
@@ -179,48 +220,54 @@ interactive:
   # (защита от продажи/выброса кнопок). Сравнение по префиксу: "ah"
   # заблокирует и /ah sell, и /ah bids, и сам /ah.
   blocked-commands:
-    - "ah"
-    - "auction"
-    - "auc"
-    - "sellitem"
-    - "seller"
-    - "sell"
-    - "shop"
-    - "pay"
-    - "money"
-    - "baltop"
-    - "rt"
-    - "rtp"
-    - "randomtp"
-    - "tpr"
-    - "trp"
-    - "tpa"
-    - "tpo"
-    - "tphere"
-    - "pvp"
-    - "home"
-    - "homes"
-    - "warp"
-    - "warps"
-    - "spawn"
-    - "back"
-    - "dback"
-    - "deathback"
-    - "world"
-    - "backpack"
-    - "bp"
-    - "battlepass"
-    - "quest"
-    - "mine"
-    - "hat"
-    - "sleep"
-    - "lay"
-    - "gamemode"
-    - "gm"
-    - "fly"
+  - ah
+  - auction
+  - auc
+  - sellitem
+  - seller
+  - sell
+  - shop
+  - pay
+  - money
+  - baltop
+  - rt
+  - rtp
+  - randomtp
+  - tpr
+  - trp
+  - tpa
+  - tpo
+  - tphere
+  - pvp
+  - home
+  - homes
+  - warp
+  - warps
+  - spawn
+  - back
+  - dback
+  - deathback
+  - world
+  - backpack
+  - bp
+  - battlepass
+  - quest
+  - mine
+  - hat
+  - sleep
+  - lay
+  - gamemode
+  - gm
+  - fly
   # Передавать наше выделение в WorldEdit-селекцию игрока, чтобы
   # sVis (Selection Visualizer) автоматически подсвечивал область.
   sync-worldedit: true
+  # Перепривязка точек при смене режима выделения (прицел / топор / колесо /
+  # команды / WorldEdit-FAWE): прежние точки остаются и продолжают
+  # редактироваться новым режимом, если они ближе этого радиуса (блоки) к игроку
+  # и в том же мире. Дальше — выделение и подсветка сбрасываются ПОЛНОСТЬЮ
+  # (чтобы точки на 5000 и -5000 не давали область в 10000 блоков). 0 = выкл.
+  rebind-radius: 1000
   # --- Поведение при уроне во время интерактивной сессии выделения ---
   # cancel-session: true — урон прерывает сессию: игрока выкидывает из
   #   выбора, инвентарь сессии убирается, выделение сбрасывается.
@@ -239,12 +286,12 @@ interactive:
     back-enabled: false
     # Команда кнопки (выполняется от имени игрока): "@back" — вернуться
     # в предыдущее меню, или любая команда, например "spawn".
-    back-command: "@back"
+    back-command: '@back'
   # Как отображать выделение игроку:
-#   PARTICLES — обычные частицы (DUST) по рёбрам объёма,
+  #   PARTICLES — обычные частицы (DUST) по рёбрам объёма,
   #   BLOCKS    — миниатюрные Block Display + glow в цвете точки.
   view-mode: BLOCKS
-# Подсвечивать выделение и для обычных команд (/region select pos 1,
+  # Подсвечивать выделение и для обычных команд (/region select pos 1,
   # select chunk, select expand ...), не только в интерактивной сессии.
   command-selection-view: true
   # Авто-скрытие подсветки КОМАНДНОГО выделения (/region select pos 1/2,
@@ -264,11 +311,11 @@ interactive:
   # НЕ используется для контура выделения с 2026-09-06: весь объём рисуется
   # целиком, «дальние куски» не обрезаются.
   view-distance: 200
-# Число точек-кубиков на ОДНО ребро куба в BLOCKS-режиме (устарело с
+  # Число точек-кубиков на ОДНО ребро куба в BLOCKS-режиме (устарело с
   # введения global outline.max-gap/max-points: плотность контура теперь
   # считается из max-gap, see раздел "outline"). Оставлено для совместимости.
   view-dots-per-edge: 16
-# Потолок блоков-дисплеев выделения: не меньше outline.max-points
+  # Потолок блоков-дисплеев выделения: не меньше outline.max-points
   # (можно поднять выше для очень больших выделений).
   view-max-blocks: 500
   # Размер блоков-дисплеев (относительный; маркер активной точки крупнее).
@@ -282,11 +329,11 @@ interactive:
   select-points:
     point-1:
       pane: ORANGE_STAINED_GLASS_PANE
-      highlight: "#ff8c00"      # оранжевая
+      highlight: '#ff8c00' # оранжевая
       block: ORANGE_TERRACOTTA
     point-2:
       pane: GREEN_STAINED_GLASS_PANE
-      highlight: "#00a651"      # зелёная
+      highlight: '#00a651' # зелёная
       block: GREEN_CONCRETE
   # Максимальная дальность луча при установке точки: команды /region select
   # point 1|2 и кнопки хотбара «Точка 1/2» берут блок по прицелу не дальше
@@ -378,6 +425,10 @@ highlight:
   #               блок-дисплей ставится ОТДЕЛЬНО (как штакетник): его размеры
   #               и шаг между соседями задаются в territory.fence.
   territory:
+    # display: PARTICLES | BLOCKS | LINE
+    #   LINE — тонкая линия из DUST-частиц по ВНЕШНЕЙ грани пограничных блоков
+    #          (без сущностей, нагрузка минимальна). Цвет по роли игрока:
+    #          fence.owner/member/foreign.line-color (#RRGGBB). См. fence.line.
     display: BLOCKS
     # Блоки на границе, которые НЕ считаются рельефом (пустота): грибы,
     # трава, снег и т.п. — всё, что не должно участвовать в подсветке.
@@ -392,355 +443,340 @@ highlight:
     # Мод-блоки и новые спрайты добавляйте сами обычными именами Bukkit
     # (несуществующие имена просто пропускаются).
     ignore-blocks:
-      - "brown_mushroom"
-      - "red_mushroom"
-      - "tall_grass"
-      - "short_grass"
-      - "bush"
-      - "dead_bush"
-      - "crimson_fungus"
-      - "warped_fungus"
-      - "sweet_berries"
-      - "sweet_berry_bush"
-      - "fern"
-      - "large_fern"
-      - "string"
-      - "redstone"
-      - "redstone_torch"
-      - "torch"
-      - "soul_torch"
-      - "copper_torch"
-      - "end_rod"
-      - "chain"
-      - "iron_bars"
-      - "tripwire_hook"
-      - "flower_pot"
-      - "sulfur_spike"
-      - "pointed_dripstone"
-      - "big_dripleaf"
-      - "small_dripleaf"
-      - "glow_lichen"
-      - "sculk_vein"
-      - "cobweb"
-      - "snow"
-      - "lily_pad"
-      - "stonecutter"
-      - "campfire"
-      - "soul_campfire"
-      - "scaffolding"
-      - "brewing_stand"
-      - "grindstone"
-      - "small_amethyst_bud"
-      - "medium_amethyst_bud"
-      - "large_amethyst_bud"
-      - "amethyst_cluster"
-      # ВСЕ виды заборов
-      - "oak_fence"
-      - "spruce_fence"
-      - "birch_fence"
-      - "jungle_fence"
-      - "acacia_fence"
-      - "dark_oak_fence"
-      - "mangrove_fence"
-      - "cherry_fence"
-      - "pale_oak_fence"
-      - "bamboo_fence"
-      - "crimson_fence"
-      - "warped_fence"
-      - "nether_brick_fence"
-      # ВСЕ виды калиток
-      - "oak_fence_gate"
-      - "spruce_fence_gate"
-      - "birch_fence_gate"
-      - "jungle_fence_gate"
-      - "acacia_fence_gate"
-      - "dark_oak_fence_gate"
-      - "mangrove_fence_gate"
-      - "cherry_fence_gate"
-      - "pale_oak_fence_gate"
-      - "bamboo_fence_gate"
-      - "crimson_fence_gate"
-      - "warped_fence_gate"
-      # ВСЕ виды каменных заборов/стен
-      - "cobblestone_wall"
-      - "mossy_cobblestone_wall"
-      - "stone_brick_wall"
-      - "mossy_stone_brick_wall"
-      - "granite_wall"
-      - "diorite_wall"
-      - "andesite_wall"
-      - "sandstone_wall"
-      - "red_sandstone_wall"
-      - "brick_wall"
-      - "nether_brick_wall"
-      - "red_nether_brick_wall"
-      - "end_stone_brick_wall"
-      - "prismarine_wall"
-      - "blackstone_wall"
-      - "polished_blackstone_wall"
-      - "polished_blackstone_brick_wall"
-      - "deepslate_brick_wall"
-      - "deepslate_tile_wall"
-      - "cobbled_deepslate_wall"
-      - "mud_brick_wall"
-      - "tuff_wall"
-      - "polished_tuff_wall"
-      - "tuff_brick_wall"
-      - "resin_brick_wall"
-      # ВСЕ виды плит (не полнотелые — забор на них не встаёт)
-      - "oak_slab"
-      - "spruce_slab"
-      - "birch_slab"
-      - "jungle_slab"
-      - "acacia_slab"
-      - "dark_oak_slab"
-      - "mangrove_slab"
-      - "cherry_slab"
-      - "pale_oak_slab"
-      - "bamboo_slab"
-      - "bamboo_mosaic_slab"
-      - "crimson_slab"
-      - "warped_slab"
-      - "stone_slab"
-      - "smooth_stone_slab"
-      - "sandstone_slab"
-      - "cut_sandstone_slab"
-      - "cobblestone_slab"
-      - "mossy_cobblestone_slab"
-      - "brick_slab"
-      - "stone_brick_slab"
-      - "mossy_stone_brick_slab"
-      - "mud_brick_slab"
-      - "nether_brick_slab"
-      - "red_nether_brick_slab"
-      - "quartz_slab"
-      - "red_sandstone_slab"
-      - "cut_red_sandstone_slab"
-      - "purpur_slab"
-      - "prismarine_slab"
-      - "prismarine_brick_slab"
-      - "dark_prismarine_slab"
-      - "smooth_quartz_slab"
-      - "smooth_red_sandstone_slab"
-      - "smooth_sandstone_slab"
-      - "end_stone_brick_slab"
-      - "granite_slab"
-      - "polished_granite_slab"
-      - "diorite_slab"
-      - "polished_diorite_slab"
-      - "andesite_slab"
-      - "polished_andesite_slab"
-      - "polished_blackstone_slab"
-      - "polished_blackstone_brick_slab"
-      - "blackstone_slab"
-      - "cobbled_deepslate_slab"
-      - "deepslate_brick_slab"
-      - "deepslate_tile_slab"
-      - "tuff_slab"
-      - "polished_tuff_slab"
-      - "tuff_brick_slab"
-      - "resin_brick_slab"
-      - "cut_copper_slab"
-      - "exposed_cut_copper_slab"
-      - "weathered_cut_copper_slab"
-      - "oxidized_cut_copper_slab"
-      - "waxed_cut_copper_slab"
-      - "waxed_exposed_cut_copper_slab"
-      - "waxed_weathered_cut_copper_slab"
-      - "waxed_oxidized_cut_copper_slab"
-      # ВСЕ виды рельс
-      - "rail"
-      - "powered_rail"
-      - "detector_rail"
-      - "activator_rail"
-      # ВСЕ виды люков (включая медные)
-      - "oak_trapdoor"
-      - "spruce_trapdoor"
-      - "birch_trapdoor"
-      - "jungle_trapdoor"
-      - "acacia_trapdoor"
-      - "dark_oak_trapdoor"
-      - "mangrove_trapdoor"
-      - "cherry_trapdoor"
-      - "pale_oak_trapdoor"
-      - "bamboo_trapdoor"
-      - "crimson_trapdoor"
-      - "warped_trapdoor"
-      - "iron_trapdoor"
-      - "copper_trapdoor"
-      - "exposed_copper_trapdoor"
-      - "weathered_copper_trapdoor"
-      - "oxidized_copper_trapdoor"
-      - "waxed_copper_trapdoor"
-      - "waxed_exposed_copper_trapdoor"
-      - "waxed_weathered_copper_trapdoor"
-      - "waxed_oxidized_copper_trapdoor"
-      # ВСЕ виды нажимных плит
-      - "oak_pressure_plate"
-      - "bamboo_pressure_plate"
-      - "crimson_pressure_plate"
-      - "warped_pressure_plate"
-      - "polished_blackstone_pressure_plate"
-      - "light_weighted_pressure_plate"
-      - "heavy_weighted_pressure_plate"
-      - "stone_pressure_plate"
-      - "spruce_pressure_plate"
-      - "birch_pressure_plate"
-      - "jungle_pressure_plate"
-      - "acacia_pressure_plate"
-      - "dark_oak_pressure_plate"
-      - "mangrove_pressure_plate"
-      - "cherry_pressure_plate"
-      - "pale_oak_pressure_plate"
-      # ВСЕ виды фонарей
-      - "lantern"
-      - "soul_lantern"
-      - "sea_lantern"
-      - "redstone_lamp"
-      - "jack_o_lantern"
-      # Стёкла и стеклянные панели
-      - "glass"
-      - "tinted_glass"
-      - "white_stained_glass"
-      - "orange_stained_glass"
-      - "magenta_stained_glass"
-      - "light_blue_stained_glass"
-      - "yellow_stained_glass"
-      - "lime_stained_glass"
-      - "pink_stained_glass"
-      - "gray_stained_glass"
-      - "light_gray_stained_glass"
-      - "cyan_stained_glass"
-      - "purple_stained_glass"
-      - "blue_stained_glass"
-      - "brown_stained_glass"
-      - "green_stained_glass"
-      - "red_stained_glass"
-      - "black_stained_glass"
-      - "glass_pane"
-      - "white_stained_glass_pane"
-      - "orange_stained_glass_pane"
-      - "magenta_stained_glass_pane"
-      - "light_blue_stained_glass_pane"
-      - "yellow_stained_glass_pane"
-      - "lime_stained_glass_pane"
-      - "pink_stained_glass_pane"
-      - "gray_stained_glass_pane"
-      - "light_gray_stained_glass_pane"
-      - "cyan_stained_glass_pane"
-      - "purple_stained_glass_pane"
-      - "blue_stained_glass_pane"
-      - "brown_stained_glass_pane"
-      - "green_stained_glass_pane"
-      - "red_stained_glass_pane"
-      - "black_stained_glass_pane"
-      # ВСЕ виды голов
-      - "player_head"
-      - "player_wall_head"
-      - "skeleton_skull"
-      - "skeleton_wall_skull"
-      - "wither_skeleton_skull"
-      - "wither_skeleton_wall_skull"
-      - "zombie_head"
-      - "zombie_wall_head"
-      - "creeper_head"
-      - "creeper_wall_head"
-      - "dragon_head"
-      - "dragon_wall_head"
-      - "piglin_head"
-      - "piglin_wall_head"
-      # ВСЕ виды свечей
-      - "candle"
-      - "white_candle"
-      - "orange_candle"
-      - "magenta_candle"
-      - "light_blue_candle"
-      - "yellow_candle"
-      - "lime_candle"
-      - "pink_candle"
-      - "gray_candle"
-      - "light_gray_candle"
-      - "cyan_candle"
-      - "purple_candle"
-      - "blue_candle"
-      - "brown_candle"
-      - "green_candle"
-      - "red_candle"
-      - "black_candle"
-      # ВСЕ саженцы
-      - "oak_sapling"
-      - "spruce_sapling"
-      - "birch_sapling"
-      - "jungle_sapling"
-      - "acacia_sapling"
-      - "dark_oak_sapling"
-      - "cherry_sapling"
-      - "pale_oak_sapling"
-      - "mangrove_propagule"
-      - "bamboo"
-      # Цветы и растения
-      - "dandelion"
-      - "poppy"
-      - "blue_orchid"
-      - "allium"
-      - "azure_bluet"
-      - "red_tulip"
-      - "orange_tulip"
-      - "white_tulip"
-      - "pink_tulip"
-      - "oxeye_daisy"
-      - "cornflower"
-      - "lily_of_the_valley"
-      - "wither_rose"
-      - "torchflower"
-      - "pink_petals"
-      - "open_eyeblossom"
-      - "closed_eyeblossom"
-      - "sunflower"
-      - "lilac"
-      - "rose_bush"
-      - "peony"
-      - "pitcher_plant"
-      - "spore_blossom"
-      - "cactus"
-      - "sugar_cane"
-      - "kelp"
-      - "seagrass"
-      - "tall_seagrass"
-      - "moss_carpet"
-      - "hanging_roots"
-      - "nether_wart"
-      - "crimson_roots"
-      - "warped_roots"
-      - "melon_stem"
-      - "pumpkin_stem"
-      - "attached_melon_stem"
-      - "attached_pumpkin_stem"
-      - "wheat"
-      - "carrots"
-      - "potatoes"
-      - "beetroots"
-      - "torchflower_crop"
-      # ВСЕ виды лоз
-      - "vine"
-      - "twisting_vines"
-      - "twisting_vines_plant"
-      - "weeping_vines"
-      - "weeping_vines_plant"
-      - "cave_vines"
-      - "cave_vines_plant"
-      # ВСЯ листва (забор под ней — на ствол/землю)
-      - "oak_leaves"
-      - "spruce_leaves"
-      - "birch_leaves"
-      - "jungle_leaves"
-      - "acacia_leaves"
-      - "dark_oak_leaves"
-      - "mangrove_leaves"
-      - "azalea_leaves"
-      - "flowering_azalea_leaves"
-      - "cherry_leaves"
-      - "pale_oak_leaves"
+    - brown_mushroom
+    - red_mushroom
+    - tall_grass
+    - short_grass
+    - bush
+    - dead_bush
+    - crimson_fungus
+    - warped_fungus
+    - sweet_berries
+    - sweet_berry_bush
+    - fern
+    - large_fern
+    - string
+    - redstone
+    - redstone_torch
+    - torch
+    - soul_torch
+    - copper_torch
+    - end_rod
+    - chain
+    - iron_bars
+    - tripwire_hook
+    - flower_pot
+    - sulfur_spike
+    - pointed_dripstone
+    - big_dripleaf
+    - small_dripleaf
+    - glow_lichen
+    - sculk_vein
+    - cobweb
+    - snow
+    - lily_pad
+    - stonecutter
+    - campfire
+    - soul_campfire
+    - scaffolding
+    - brewing_stand
+    - grindstone
+    - small_amethyst_bud
+    - medium_amethyst_bud
+    - large_amethyst_bud
+    - amethyst_cluster
+    - oak_fence
+    - spruce_fence
+    - birch_fence
+    - jungle_fence
+    - acacia_fence
+    - dark_oak_fence
+    - mangrove_fence
+    - cherry_fence
+    - pale_oak_fence
+    - bamboo_fence
+    - crimson_fence
+    - warped_fence
+    - nether_brick_fence
+    - oak_fence_gate
+    - spruce_fence_gate
+    - birch_fence_gate
+    - jungle_fence_gate
+    - acacia_fence_gate
+    - dark_oak_fence_gate
+    - mangrove_fence_gate
+    - cherry_fence_gate
+    - pale_oak_fence_gate
+    - bamboo_fence_gate
+    - crimson_fence_gate
+    - warped_fence_gate
+    - cobblestone_wall
+    - mossy_cobblestone_wall
+    - stone_brick_wall
+    - mossy_stone_brick_wall
+    - granite_wall
+    - diorite_wall
+    - andesite_wall
+    - sandstone_wall
+    - red_sandstone_wall
+    - brick_wall
+    - nether_brick_wall
+    - red_nether_brick_wall
+    - end_stone_brick_wall
+    - prismarine_wall
+    - blackstone_wall
+    - polished_blackstone_wall
+    - polished_blackstone_brick_wall
+    - deepslate_brick_wall
+    - deepslate_tile_wall
+    - cobbled_deepslate_wall
+    - mud_brick_wall
+    - tuff_wall
+    - polished_tuff_wall
+    - tuff_brick_wall
+    - resin_brick_wall
+    - oak_slab
+    - spruce_slab
+    - birch_slab
+    - jungle_slab
+    - acacia_slab
+    - dark_oak_slab
+    - mangrove_slab
+    - cherry_slab
+    - pale_oak_slab
+    - bamboo_slab
+    - bamboo_mosaic_slab
+    - crimson_slab
+    - warped_slab
+    - stone_slab
+    - smooth_stone_slab
+    - sandstone_slab
+    - cut_sandstone_slab
+    - cobblestone_slab
+    - mossy_cobblestone_slab
+    - brick_slab
+    - stone_brick_slab
+    - mossy_stone_brick_slab
+    - mud_brick_slab
+    - nether_brick_slab
+    - red_nether_brick_slab
+    - quartz_slab
+    - red_sandstone_slab
+    - cut_red_sandstone_slab
+    - purpur_slab
+    - prismarine_slab
+    - prismarine_brick_slab
+    - dark_prismarine_slab
+    - smooth_quartz_slab
+    - smooth_red_sandstone_slab
+    - smooth_sandstone_slab
+    - end_stone_brick_slab
+    - granite_slab
+    - polished_granite_slab
+    - diorite_slab
+    - polished_diorite_slab
+    - andesite_slab
+    - polished_andesite_slab
+    - polished_blackstone_slab
+    - polished_blackstone_brick_slab
+    - blackstone_slab
+    - cobbled_deepslate_slab
+    - deepslate_brick_slab
+    - deepslate_tile_slab
+    - tuff_slab
+    - polished_tuff_slab
+    - tuff_brick_slab
+    - resin_brick_slab
+    - cut_copper_slab
+    - exposed_cut_copper_slab
+    - weathered_cut_copper_slab
+    - oxidized_cut_copper_slab
+    - waxed_cut_copper_slab
+    - waxed_exposed_cut_copper_slab
+    - waxed_weathered_cut_copper_slab
+    - waxed_oxidized_cut_copper_slab
+    - rail
+    - powered_rail
+    - detector_rail
+    - activator_rail
+    - oak_trapdoor
+    - spruce_trapdoor
+    - birch_trapdoor
+    - jungle_trapdoor
+    - acacia_trapdoor
+    - dark_oak_trapdoor
+    - mangrove_trapdoor
+    - cherry_trapdoor
+    - pale_oak_trapdoor
+    - bamboo_trapdoor
+    - crimson_trapdoor
+    - warped_trapdoor
+    - iron_trapdoor
+    - copper_trapdoor
+    - exposed_copper_trapdoor
+    - weathered_copper_trapdoor
+    - oxidized_copper_trapdoor
+    - waxed_copper_trapdoor
+    - waxed_exposed_copper_trapdoor
+    - waxed_weathered_copper_trapdoor
+    - waxed_oxidized_copper_trapdoor
+    - oak_pressure_plate
+    - bamboo_pressure_plate
+    - crimson_pressure_plate
+    - warped_pressure_plate
+    - polished_blackstone_pressure_plate
+    - light_weighted_pressure_plate
+    - heavy_weighted_pressure_plate
+    - stone_pressure_plate
+    - spruce_pressure_plate
+    - birch_pressure_plate
+    - jungle_pressure_plate
+    - acacia_pressure_plate
+    - dark_oak_pressure_plate
+    - mangrove_pressure_plate
+    - cherry_pressure_plate
+    - pale_oak_pressure_plate
+    - lantern
+    - soul_lantern
+    - sea_lantern
+    - redstone_lamp
+    - jack_o_lantern
+    - glass
+    - tinted_glass
+    - white_stained_glass
+    - orange_stained_glass
+    - magenta_stained_glass
+    - light_blue_stained_glass
+    - yellow_stained_glass
+    - lime_stained_glass
+    - pink_stained_glass
+    - gray_stained_glass
+    - light_gray_stained_glass
+    - cyan_stained_glass
+    - purple_stained_glass
+    - blue_stained_glass
+    - brown_stained_glass
+    - green_stained_glass
+    - red_stained_glass
+    - black_stained_glass
+    - glass_pane
+    - white_stained_glass_pane
+    - orange_stained_glass_pane
+    - magenta_stained_glass_pane
+    - light_blue_stained_glass_pane
+    - yellow_stained_glass_pane
+    - lime_stained_glass_pane
+    - pink_stained_glass_pane
+    - gray_stained_glass_pane
+    - light_gray_stained_glass_pane
+    - cyan_stained_glass_pane
+    - purple_stained_glass_pane
+    - blue_stained_glass_pane
+    - brown_stained_glass_pane
+    - green_stained_glass_pane
+    - red_stained_glass_pane
+    - black_stained_glass_pane
+    - player_head
+    - player_wall_head
+    - skeleton_skull
+    - skeleton_wall_skull
+    - wither_skeleton_skull
+    - wither_skeleton_wall_skull
+    - zombie_head
+    - zombie_wall_head
+    - creeper_head
+    - creeper_wall_head
+    - dragon_head
+    - dragon_wall_head
+    - piglin_head
+    - piglin_wall_head
+    - candle
+    - white_candle
+    - orange_candle
+    - magenta_candle
+    - light_blue_candle
+    - yellow_candle
+    - lime_candle
+    - pink_candle
+    - gray_candle
+    - light_gray_candle
+    - cyan_candle
+    - purple_candle
+    - blue_candle
+    - brown_candle
+    - green_candle
+    - red_candle
+    - black_candle
+    - oak_sapling
+    - spruce_sapling
+    - birch_sapling
+    - jungle_sapling
+    - acacia_sapling
+    - dark_oak_sapling
+    - cherry_sapling
+    - pale_oak_sapling
+    - mangrove_propagule
+    - bamboo
+    - dandelion
+    - poppy
+    - blue_orchid
+    - allium
+    - azure_bluet
+    - red_tulip
+    - orange_tulip
+    - white_tulip
+    - pink_tulip
+    - oxeye_daisy
+    - cornflower
+    - lily_of_the_valley
+    - wither_rose
+    - torchflower
+    - pink_petals
+    - open_eyeblossom
+    - closed_eyeblossom
+    - sunflower
+    - lilac
+    - rose_bush
+    - peony
+    - pitcher_plant
+    - spore_blossom
+    - cactus
+    - sugar_cane
+    - kelp
+    - seagrass
+    - tall_seagrass
+    - moss_carpet
+    - hanging_roots
+    - nether_wart
+    - crimson_roots
+    - warped_roots
+    - melon_stem
+    - pumpkin_stem
+    - attached_melon_stem
+    - attached_pumpkin_stem
+    - wheat
+    - carrots
+    - potatoes
+    - beetroots
+    - torchflower_crop
+    - vine
+    - twisting_vines
+    - twisting_vines_plant
+    - weeping_vines
+    - weeping_vines_plant
+    - cave_vines
+    - cave_vines_plant
+    - oak_leaves
+    - spruce_leaves
+    - birch_leaves
+    - jungle_leaves
+    - acacia_leaves
+    - dark_oak_leaves
+    - mangrove_leaves
+    - azalea_leaves
+    - flowering_azalea_leaves
+    - cherry_leaves
+    - pale_oak_leaves
     fence:
       # Материал блок-дисплеев (Bukkit Material) — БАЗОВЫЙ (для всех ролей,
       # у которых не задан свой, см. ниже foreign/member/owner). Полный блок
@@ -755,7 +791,44 @@ highlight:
       # Расстояние между ЦЕНТРАМИ соседних блоков-дисплеев вдоль границы
       # (в блоках). 1.0 = блок в каждый блок границы; 2.0 = через блок;
       # 0.5 = два блока в один. При width == spacing забор сплошной.
-      spacing: 1.0
+      spacing: 1.0   # устарел: читается как step, если step не задан
+      # ШАГ (целое число блоков) между столбиками вдоль границы, считая от угла:
+      # 1 = на каждом блоке, 2 = через один, 3 = через два и т.д. Столбик всегда
+      # стоит РОВНО на блоке (без растягивания). Углы региона — ВСЕГДА.
+      step: 1
+      # РАДИУС подсветки вокруг игрока (блоки): столбики/линия строятся только
+      # рядом с ним и «едут» вместе с ним. Размер региона на нагрузку не влияет.
+      # Горизонталь 8..128 (до 8 чанков), вертикаль 4..128. Дальше ~64 блоков
+      # клиент дисплеи всё равно не рисует, а линия-частицы видна до ~32.
+      radius-horizontal: 48
+      radius-vertical: 32
+      # Пересчитывать набор, когда игрок сместился на столько блоков, и не реже
+      # чем раз в recalc-seconds (подхват построек/перезагрузки чанков).
+      move-recalc-blocks: 6
+      recalc-seconds: 10
+      # display: LINE — настройки линии-частиц.
+      # display: LINE — тонкая линия DUST-частиц по внешней грани границы региона.
+      line:
+        density: 2          # частиц на 1 блок границы (1..8)
+        # Размер DUST-частицы. Чем больше размер, тем ДОЛЬШЕ она живёт (время жизни
+        # пропорционально размеру), поэтому крупные частицы меньше мерцают.
+        size: 0.8
+        lift: 0.05          # подъём над верхней гранью блока (блоков)
+        inset: 0.1          # сдвиг линии ВНУТРЬ региона (блоков), чтобы блоки за границей не прятали частицы
+        radius: 24          # радиус показа вокруг игрока (частицы видны примерно до 32 блоков)
+        max-particles: 800  # потолок частиц на игрока за один кадр
+        update-ticks: 5     # как часто слать частицы (тики, шаг 5; чаще = ровнее, но больше пакетов)
+        # mode: STEADY — горит ровно, без мерцания;
+        #       PULSE  — плавно угасает и снова появляется (размер «дышит» по синусоиде)
+        mode: STEADY
+        pulse-seconds: 3.0  # длительность одного цикла угасания/появления (для PULSE)
+        glow:               # доп. «светящиеся» частицы вдоль линии
+          enabled: false
+          particle: GLOW    # GLOW, END_ROD, ELECTRIC_SPARK... (частица без данных)
+          every: 3          # одна светящаяся частица на каждые N точек
+        # Сколько секунд показывать линию:
+        auto-seconds: 10    # после ВХОДА/ВЫХОДА игрока из региона
+        force-seconds: 30   # при принудительной подсветке (кнопка в меню региона, /region visible)
       # Поднять (+) / опустить (-) забор относительно вершины рельефа (в блоках).
       # -0.5 = низ забора на полблока утоплен в верхний блок, не висит над ним
       # (этот дефолт взят с живого теста: забор встал на блоки ровно).
@@ -776,7 +849,7 @@ highlight:
       # Промежуточные значения — произвольный сдвиг между центром блока (0.0)
       # и внешней гранью (0.5); 1.0 = целиком за внешней гранью территории;
       # − значения уводят во внутрь территории до центра блока (0.0).
-      across-offset: 0.35
+      across-offset: 0.0
       # Светиться ли в цвет highlight.particles.dust-color.
       glow: true
       # ЦВЕТ ЗАБОРА ПО РОЛИ ИГРОКА (перекрывают базовый material/glow):
@@ -788,18 +861,26 @@ highlight:
       foreign:
         material: WHITE_STAINED_GLASS
         glow: true
+        line-color: '#ffffff'   # цвет линии-частиц (display: LINE)
       member:
         material: LIME_STAINED_GLASS
         glow: true
+        line-color: '#32cd32'
       owner:
         material: YELLOW_STAINED_GLASS
         glow: true
+        line-color: '#ffd700'
+      fence-support:
+      - ICE
+      - PACKED_ICE
+      - BLUE_ICE
+      - FROSTED_ICE
   # Параметры частиц контура территории (как в разделе particles).
   particles:
     enabled: true
-    update-ticks: 10    # интервал пересылки частиц (в серверных тиках)
+    update-ticks: 10 # интервал пересылки частиц (в серверных тиках)
     particle: DUST
-    dust-color: "#00ff00"
+    dust-color: '#00ff00'
     dust-size: 0.6
     amount: 1
     speed: 0.0
@@ -817,9 +898,9 @@ highlight:
 # прямоугольники по периметру на каждом ring-step-м Y-уровне: широкий территория
 # видно сразу, даже стоя в середине границы. Верх и низ рисуются всегда.
 # ВЫДЕЛЕНИЕ ИГРОКА рисует только грани (12 рёбер пунктиром с шагом max-gap).
-  # ПОДСВЕТКА ТЕРРИТОРИЙ дополнительно «оборачивает» объём в клетку — сетка
-  # квадратов на ВСЕХ гранях: верх, низ и четыре боковые (см. grid ниже).
-  # Тот же вид, что был у highlight.grid, только полный куб.
+# ПОДСВЕТКА ТЕРРИТОРИЙ дополнительно «оборачивает» объём в клетку — сетка
+# квадратов на ВСЕХ гранях: верх, низ и четыре боковые (см. grid ниже).
+# Тот же вид, что был у highlight.grid, только полный куб.
 # ------------------------------------------------------------
 outline:
   # Максимальный зазор между соседними точками линии (в блоках).
@@ -846,11 +927,11 @@ outline:
 # ------------------------------------------------------------
 particles:
   enabled: true
-  update-ticks: 10        # пересчёт точек частиц раз в N тиков (защита от спама колеса)
-  particle: DUST          # Particle из Bukkit (DUST, FLAME, END_ROD, VILLAGER_HAPPY...)
-  dust-color: "#00ff00"   # цвет для DUST, формат #RRGGBB
+  update-ticks: 10 # пересчёт точек частиц раз в N тиков (защита от спама колеса)
+  particle: DUST # Particle из Bukkit (DUST, FLAME, END_ROD, VILLAGER_HAPPY...)
+  dust-color: '#00ff00' # цвет для DUST, формат #RRGGBB
   dust-size: 0.6
-  amount: 1               # частиц на точку
+  amount: 1 # частиц на точку
   speed: 0.0
   # Не влияет на прореживание с 2026-09-06: шаг пунктира считается из
   # budget/12 точек на ребро, бюджет = max-points.
@@ -870,17 +951,17 @@ bossbar:
   style: SEGMENTED_10
   normal:
     color: WHITE
-    text: "&8[&7{current}&8/&7{max}&8] &7блоков"
+    text: '&8[&7{current}&8/&7{max}&8] &7блоков'
   full:
     # При максимуме полоса красная, но current/max всё равно показываются.
     color: RED
-    text: "&8{value-color}{current}&8/&8{max}&8 — максимум блоков!"
+    text: '&8{value-color}{current}&8/&8{max}&8 — максимум блоков!'
   conflict:
     color: YELLOW
-    text: "&eВыделение пересекает чужой территория!"
-# Цвет значения {current} ({value-color}): белым при норме, красным —
+    text: '&eВыделение пересекает другой приват'
+  # Цвет значения {current} ({value-color}): белым при норме, красным —
   # когда достигнут максимум (полоса остаётся красной из full.color).
-  value-color: "&f"
+  value-color: '&f'
 
 # ------------------------------------------------------------
 # Экшнбар/боссбар статуса выделения (для ВСЕХ способов select)
@@ -915,7 +996,8 @@ select-status:
     enabled: true
     show-seconds: 10
     update-ticks: 5
-    text: "&7Верх: &a{height-top}&7 / Низ: &a{height-bottom} &8• &7Конфликты: &f{conflict-count} &8(&f{conflict-regions}&8)"
+    text: '&eShift + ЛКМ&7: подтвердить выделение &8• &7Над тобой: &a{height-top}&7 бл. / Под тобой: &a{height-bottom}&7
+      бл. &8• &7Пересечения с чужими приватами: &f{conflict-count} &8(&f{conflict-regions}&8)'
 
 # ------------------------------------------------------------
 # Защита механик от лага/высокого пинга (enable: false по умолчанию)
@@ -929,12 +1011,37 @@ guard:
   max-ping: 5000
 
 # ------------------------------------------------------------
+# Задержка перед телепортом (кнопка «телепорт» в info-меню, флаг
+# teleport-owners и любой другой отложенный телепорт).
+# ------------------------------------------------------------
+teleport-delay:
+  # Включена ли задержка вообще. Если false — телепорт срабатывает мгновенно
+  # (как раньше), все настройки ниже игнорируются.
+  enabled: true
+  # Сколько секунд ждать перед самим телепортом.
+  seconds: 10
+  # Текст обратного отсчёта в actionbar. {seconds} — сколько секунд осталось.
+  actionbar: '&eТелепорт через &f{seconds} &eсек...'
+  # Сообщение при отмене телепорта (любой из причин ниже).
+  cancel-message: '&cТелепорт отменён.'
+  # Причины отмены ожидающего телепорта — каждую можно включить/выключить
+  # по отдельности.
+  cancel:
+    on-damage: true        # игрок получил урон
+    on-deal-damage: true   # игрок сам кого-то ударил
+    on-move: true          # игрок сдвинулся (не только посмотрел по сторонам)
+    on-quit: true          # игрок вышел с сервера
+    on-death: true         # игрок умер
+    on-teleport: true      # игрока телепортировали чем-то другим
+
+# ------------------------------------------------------------
 # Лимиты территорий
 # ------------------------------------------------------------
 regions:
   # Максимум территорий на игрока (0 = без лимита).
   # К базе добавляется число из пакетов «+территория» магазина (shop.yml).
-  max-regions: 0
+  # 5 — решение от 24.09, вернули 29.09 (миграция 25.09 сбросила в 0).
+  max-regions: 5
 
 # ------------------------------------------------------------
 # Периодичность перепроверки скинов оффлайн-игроков у Mojang для голов
@@ -977,16 +1084,12 @@ flags-menu:
   # Флаги, которые НЕ продаются в магазине (и видны только по праву).
   # Полезно для служебных: territory-visible, territory-type.
   shop-ignore:
-    - "territory-visible"
-    - "territory-type"
+  - territory-visible
+  - territory-type
 
-# Пользовательские названия флагов: выводятся в меню флагов, магазине,
-# «моих флагах» и учитываются при поиске. Ключ = id флага (нижний регистр).
-flags-names:
-  # pvp: "Сражения"
-  # deny-message: "Сообщение при входе"
-  # entry: "Вход в территория"
-
+# pvp: "Сражения"
+# deny-message: "Сообщение при входе"
+# entry: "Вход в территория"
 # Группы-шаблоны прав на флаги. Выдайте игроку право
 #   qqregions.flags.group.<имя группы>
 # — и он сразу получит ВСЕ флаги из списка этой группы: видеть их в меню
@@ -998,65 +1101,65 @@ flags-names:
 # Пример: новичка положите в LuckPerms-группу с правом qqregions.flags.group.newbie,
 # старожила — qqregions.flags.group.veteran, и группы сами раздадут флаги.
 flag-groups:
+  # Всем игрокам (LP default). Сильные флаги (взрывы, огонь, эндермены, вода,
+  # лава, спавн мобов) – НЕ здесь: их все покупают за монеты в
+  # /rg market -> «Расширения и флаги» (shop.yml custom-items) (10-02).
   newbie:
     flags:
-      - "pvp"
-      - "chest-access"
-      - "sleep"
-      - "tnt"
-      - "potion-splash"
-      - "item-pickup"
-      - "item-frame-rotation"
-      - "item-drop"
-      - "creeper-explosion"
-      - "other-explosion"
-      - "enderman-grief"
-      - "snow-fall"
-      - "snow-melt"
-      - "mob-spawning"
-      - "fire-spread"
-      - "lava-flow"
-      - "water-flow"
-      - "enderpearl"
-      - "chorus-fruit-teleport"
-      - "interact"
-      - "use"
-      - "walljump"
-      - "sleep"
-      - "season-effects"
-      - "sit"
-      - "territory-visible"
-  # veteran:
-  #   flags:
-  #     - "pvp"
-  #     - "build"
-  #     - "entry"
-  #     - "chest-access"
-  #     - "greeting"
-  #   # flags:
-  #   #   - "*"        # все флаги (или несколько групп по отдельности)
-
+    - pvp
+    - chest-access
+    - interact
+    - use
+    - sleep
+    - tnt
+    - creeper-explosion
+    - other-explosion
+    - monsters-spawning
+    - sit
+    - walljump
+    - item-pickup
+    - item-drop
+    - item-frame-rotation
+    - enderpearl
+    - chorus-fruit-teleport
+    - potion-splash
+    - snow-fall
+    - snow-melt
+    - territory-visible
+# ------------------------------------------------------------
+# veteran:
+#   flags:
+#     - "pvp"
+#     - "build"
+#     - "entry"
+#     - "chest-access"
+#     - "greeting"
+#   # flags:
+#   #   - "*"        # все флаги (или несколько групп по отдельности)
 # ------------------------------------------------------------
 # Автофлаги при создании территории (region-flags-on-create).
-# После создания каждая строка становится флагом региона:
-#   <флаг>:<значение>[:<группа>]
-# Значение для флагов-состояний: allow / deny (или true / false для
-# boolean-флагов). Группа (необязательна, по умолчанию all):
-#   all        — все
-#   members    — участники и владельцы
-#   owners     — владельцы
-#   nonmembers — все, кто не участник и не владелец
-#   nonowners  — все, кто не владелец
-# Флаги любых плагинов (WorldGuard, WGEFP и др.), зарегистрированные в
-# реестре; неизвестные просто пропускаются.
+# Формат: <флаг>:<значение>[:<группа>]
+# Значение: allow / deny (или true / false для boolean-флагов)
+# Группа (необязательно, по умолчанию all): all, members, owners, nonmembers, nonowners
+#
+# Важно: текущий механизм QQRegions поддерживает только StateFlag/BooleanFlag.
+# Set/String/Int флаги (например deny-spawn, greeting, farewell) через этот блок не ставятся.
 # ------------------------------------------------------------
 region-flags-on-create:
-  enabled: false
+  enabled: true
   flags:
-    # - "pvp:deny:all"
-    # - "tnt:deny"
-    # - "mob-spawning:allow"
-    # - "territory-visible:allow:all"
+    # Взрывы
+    - "creeper-explosion:deny"      # взрывы криперов не ломают блоки
+    - "tnt:deny"                    # TNT не ломает блоки
+    - "other-explosion:deny"        # прочие взрывы (в т.ч. черепа иссушителя); может затронуть и другие взрывы
+    # Спавн враждебных монстров (кастомный флаг QQRegions)
+    - "monsters-spawning:deny"      # запрещает ТОЛЬКО естественный спавн враждебных монстров
+                                    # НЕ блокирует: спавнеры, рассадники/trial spawner, яйца, команды призыва
+                                    # НЕ затрагивает мирных мобов
+    # Примеры других полезных StateFlag-флагов (раскомментируй при необходимости)
+    # - "pvp:deny"                    # Отмена PVP в регионе
+    # - "mob-spawning:deny"         # запрещает спавн ВСЕХ мобов, не только враждебных
+    - "territory-visible:allow:members" # подсветка границ только владельцам/участникам
 
 # ------------------------------------------------------------
 # Рынок: продажа и аренда территорий (/region sell|rent|buy|tenant|market).
@@ -1092,7 +1195,7 @@ market:
     # Подключать ли Vault (false — экономии нет, команды откажут).
     enabled: true
     # Символ валюты и его позиция: 1000 ₽ (AFTER) | ₽ 1000 (BEFORE).
-    symbol: "#FFFE72Ⓜ&r"
+    symbol: '#FFFE72Ⓜ&r'
     symbol-position: AFTER
     # Сколько знаков после запятой (0-2).
     decimal-places: 0
@@ -1103,8 +1206,8 @@ market:
     #   1000.00 (grouping: false, decimal-places: 2)
     #   1.000,00 (grouping: true, group-separator: ".", decimal-separator: ",")
     grouping: true
-    group-separator: ","
-    decimal-separator: "."
+    group-separator: ','
+    decimal-separator: .
   rent:
     # Кем становится арендатор: MEMBER | OWNER.
     grant: MEMBER
@@ -1140,6 +1243,7 @@ market:
     scale: 1.0
     # Макс. длина строки в блоках (ширина текста голограммы).
     line-width: 200
+
 # ------------------------------------------------------------
 # Рейд клана «Воришка» (JustTeams).
 # Кнопка «Рейд» в меню info у шаблона other (посторонний). Нужен
@@ -1167,7 +1271,7 @@ raid:
   cooldown-time: 300
   # Территории, которые нельзя рейдить (id, по нижнему регистру).
   blacklist:
-    - ""
+  - ''
   # Требовать, чтобы владельцы/участники территории были офлайн для старта.
   owners-offline-required: true
   # Срывать рейд, если владелец/участник территории зашёл во время захвата.
@@ -1183,11 +1287,11 @@ raid:
   # economy.source: CLAN. Это СВОЯ валюта кланов — НЕ путать с Vault-балансом
   # игроков (рынок, покупка/продажа/аренда территорий — по-прежнему Vault).
   clan-currency:
-    symbol: "⚔"
+    symbol: ⚔
     # Группировка разрядов (например "1 500", а не "1500").
     grouping: true
-    group-separator: " "
-    decimal-separator: "."
+    group-separator: ' '
+    decimal-separator: .
     decimal-places: 0
   # Отображение процесса: BOSSBAR | ACTIONBAR | NONE
   display:
@@ -1195,9 +1299,9 @@ raid:
     update-ticks: 20
     color: RED
     style: SEGMENTED_10
-    text: "&8Захват #59806f{region}&8: &f{time} • нападающих &f{count}&8/&f{total}"
+    text: '&8Захват #59806f{region}&8: &f{time} • нападающих &f{count}&8/&f{total}'
     # Полоса фазы «вора» (после захвата). Плейсхолдеры: {thief} {time}.
-    thief-text: "&7Вор &f{thief}&7: &f{time}"
+    thief-text: '&7Вор &f{thief}&7: &f{time}'
     thief-color: GREEN
     # Персональный боссбар ТОЛЬКО для вора (таймер доступа): полоса убывает
     # от полной к пустой за thief-time. Отдельный от group-бара (display.*),
@@ -1207,25 +1311,25 @@ raid:
       enabled: true
       color: RED
       style: SOLID
-      text: "&8Время нахождения на территории: &f{time}"
+      text: '&8Время нахождения на территории: &f{time}'
   # Оповещения этапов. commands: asConsole!... / asPlayer!...
   notify:
     start:
-      message: "&8[&7Клан&8] &f{clan} &7нападает на территорию #59806f{region}&7!"
+      message: '&8[&7Клан&8] &f{clan} &7нападает на территорию #59806f{region}&7!'
       commands: []
     thief:
-      message: "&7Вор &f{thief} &7получил доступ к территории #59806f{region}&7."
+      message: '&7Вор &f{thief} &7получил доступ к территории #59806f{region}&7.'
       commands: []
     # Приватное сообщение ТОЛЬКО вору об истечении таймера доступа
     # (права сняты). commands выполняются от имени вора.
     thief-end:
-      message: "&8Время нахождения на территории истекло — доступ аннулирован."
+      message: '&8Время нахождения на территории истекло — доступ аннулирован.'
       commands: []
     end:
-      message: "&7Рейд на #59806f{region} &7завершён: &f{clan}&7 теперь участник территории."
+      message: '&7Рейд на #59806f{region} &7завершён: &f{clan}&7 теперь участник территории.'
       commands: []
     reset:
-      message: "&8Рейд на #59806f{region} &8сорван!"
+      message: '&8Рейд на #59806f{region} &8сорван!'
       commands: []
 
 # ------------------------------------------------------------
@@ -1257,7 +1361,7 @@ time-format:
 #      напрямую (инструменты сторонних плагинов отвязать нечем).
 #   3. Команды из command-overrides игрокам без bypass-права
 #      не выдают топор, а открывают наше меню выделения.
-    #   4. import-selection: плагин умеет читать выделение WorldEdit/FAWE,
+#   4. import-selection: плагин умеет читать выделение WorldEdit/FAWE,
 #      поэтому админ может выбрать область обычным топором //wand,
 #      а создать регион через /rg create. Импортируется только кубоид.
 # ------------------------------------------------------------
@@ -1266,41 +1370,175 @@ compat:
     # Право, с которым внешние инструменты и команды остаются рабочими.
     # Выдавайте его админам, которым нужен обычный //wand.
     bypass-permission: qqregions.bypass.external-tools
-
+    
     # --- 1. Обезвреживание инструментов WorldEdit ---
     block-worldedit-tools: true
-
+    
     # --- 2. Материалы, клик по которым отменяется ---
     # ВАЖНО: список пуст по умолчанию. Отмена клика по материалу вслепую
     # ломает другие плагины (например кожа может быть товаром/валютой в
     # магазине). Сюда вносите только те предметы, которые ВЫ точно
     # проверили и которые выдаёт сторонний плагин выбора территории.
     blocked-materials: []
-      # - LEATHER
+    # - LEATHER
 
     # --- 3. Перехват команд WG/WE ---
     override-commands: true
     command-overrides:
-      - "//wand"
-      # - "//hpos1"
-      # - "//hpos2"
-      # - "//pos1"
-      # - "//pos2"
+    - //wand
+    - /wand
+    - //hpos1
+    - //hpos2
+    - //pos1
+    - //pos2
+    - /expand
+    - //chunk
+    # - "//hpos1"
+    # - "//hpos2"
+    # - "//pos1"
+    # - "//pos2"
+    # - //w
 
     # --- 4. Чтение выделения WorldEdit/FAWE ---
     # Пусто = брать bypass-permission. Например qqregions.admin.
-    import-permission: ""
+    import-permission: ''
     # Как часто проверять выделение WE, в тиках (20 = раз в секунду).
     # 0 = не проверять (импорт только в момент /rg create).
     import-interval-ticks: 20
-
+    # ВСТРОЕННЫЙ СПИСОК команд выделения/правки WE-FAWE:
+    #   //expand, //contract, //outset, //inset, //shift, //chunk,
+    #   //pos1, //pos2, //hpos1, //hpos2, //sel, //deselect, //gsel,
+    #   //set, //replace, //walls, //outline, //smooth, //move, //stack,
+    #   //regen, //undo, //redo, //copy, //cut, //paste, //rotate, //flip
+    # true  — перехватывать встроенный список + то, что в command-overrides.
+    # false — перехватывать ТОЛЬКО то, что перечислено в command-overrides
+    #         (полный контроль: можно разрешить //replace, //copy и т.п.).
+    built-in-overrides: true
+    
     # --- 5. Сообщения игроку ---
     # Первые две — шумные и информационные, поэтому выключены по умолчанию.
     # Вторые две — предупреждения о том, что клик был отменён; их полезно
     # оставить включёнными, пока проверяешь настройку на живом сервере.
     # Ключи в lang: compat.command-overridden, compat.tool-unbound,
     #                compat.tool-blocked, compat.material-blocked
-    notify-command-overridden: false   # «Команда //wand заменена»
-    notify-tool-unbound: false         # «Инструмент WorldEdit отключен»
-    notify-tool-blocked: false          # WE-инструмент не отвязан, клик отменён
-    notify-material-blocked: false      # клик по blocked-materials отменён
+    notify-command-overridden: false # «Команда //wand заменена»
+    notify-tool-unbound: false # «Инструмент WorldEdit отключен»
+    notify-tool-blocked: false # WE-инструмент не отвязан, клик отменён
+    notify-material-blocked: false # клик по blocked-materials отменён
+search:
+  # Искать территории по кириллице. По умолчанию ВЫКЛЮЧЕНО: имена
+  # территорий по region-name.regex обычно состоят только из латиницы,
+  # цифр и символов (_ -), поэтому ищем по ним. Если разрешите
+  # кириллицу в region-name.regex - включите и здесь.
+  cyrillic: false
+gps:
+  # Команды:
+  #   /<алиас> gps <территория> [игрок] [1s|1m|1h|1d|1w] [-c:цвет] [-msg[:текст]] [-s]
+  #   /<алиас> gps <x> <y> <z> [мир] [игрок] [1s|1m|1h|1d|1w] [-c:цвет] [-msg[:текст]] [-s]
+  #   /<алиас> gps stop [игрок] [-s]
+  # -s — без сообщений в чат; -c:#RRGGBB или -c:AQUA — цвет метки/значка {color};
+  # -msg:Текст_с_подчёркиваниями — свой actionbar (подчёркивания = пробелы).
+  # Права: qqregions.gps (себе, только свои территории и координаты),
+  #   qqregions.gps.regions (ещё и чужие территории: в подсказках и в команде),
+  #   qqregions.gps.other или qqregions.admin (показывать GPS другому игроку).
+  #   Территории из restrictions.banned-regions в подсказках не показываются.
+  enabled: true
+  # Как показывать направление и расстояние:
+  #   BOSSBAR — боссбар со стрелкой и дистанцией;
+  #   COMPASS — боссбара нет, текст отдаёт заполнитель %qqregions_gps%;
+  #   LOCATOR — метка в локаторе (полоса вокруг хотбара, клиент 1.21.6+).
+  #             Нужен плагин PacketEvents и gamerule locatorBar. Локатор показывает
+  #             только направление. Если type не LOCATOR или locator.enabled: false —
+  #             PacketEvents плагину не нужен и не используется вообще.
+  type: LOCATOR
+  # Символ для {target}, если цель — координаты (для территории {target} = её имя).
+  coords-symbol: 'ꕥ'
+  # Сколько живёт GPS, если время не указано в команде.
+  # Формат: 30s / 5m / 2h / 1d / 1w (можно сочетать: 1h30m). 0 = без ограничения
+  # (GPS выключится по прибытию или командой gps stop).
+  default-duration: 0
+  # Радиус «прибытия» (блоков по горизонтали): GPS ведёт к ближайшей точке границы
+  # территории (или к указанным координатам) и считается завершённым, когда игрок
+  # ближе этого расстояния (внутри территории — сразу). 16 = один чанк.
+  arrive-radius: 16
+  # Сколько держать состояние «Вы на месте» перед автоматическим выключением GPS.
+  arrived-hold: 4s
+  # Флаг региона, запрещающий GPS (allow = GPS для этой территории отключён).
+  block-flag: gps-blocked
+  # Метка в локаторе (используется только при type: LOCATOR).
+  locator:
+    # false — локатор не используется (и PacketEvents не нужен).
+    enabled: true
+    # Цвет метки: #RRGGBB или RED/GREEN/BLUE/YELLOW/AQUA/PURPLE/PINK/ORANGE/WHITE/GRAY.
+    # Пусто — цвет по умолчанию. Команда с -c:<цвет> перекрывает это значение.
+    color: '#ffb3ce'
+    # Вид иконки: DEFAULT (круг) | BOWTIE (бантик).
+    style: BOWTIE
+    # Всегда «рядом»: метка крупная и яркая на любом расстоянии (иначе вдали она
+    # мелкая и сливается с метками игроков). Направление остаётся верным.
+    always-near: true
+    # На каком расстоянии (блоков) от игрока рисовать метку в режиме always-near.
+    near-distance: 16
+    # true — писать в консоль, что отправляется в локатор (для диагностики).
+    debug: false
+  # Постоянный actionbar с расстоянием, пока GPS активен (любой type).
+  # В команде можно задать свой текст: -msg:До_цели_{blocks}_бл. ; просто -msg
+  # включает этот текст, даже если enabled: false.
+  # Подстановки: {blocks} (в блоках) {chunks} (в чанках) {distance} (авто: блоки,
+  #   после 16 блоков — чанки) {arrow} {region} {world} {x} {y} {z} {time}
+  #   {player} {player_x} {player_y} {player_z} {player_world}
+  # {target} — имя территории, а для координат — символ из coords-symbol.
+  # {color} — цвет из команды (-c:<цвет>) в виде &#RRGGBB, пусто если не указан.
+  #   Работает во всех текстах GPS, в т.ч. в блоке arrived. Ставьте {color} ПЕРЕД
+  #   &l/&o и т.п.: код цвета сбрасывает жирность, если стоит после неё.
+  actionbar:
+    enabled: true
+    text: '&#cca3c8До &#ffb3ce{color}&l{target} &#cca3c8{blocks} блоков'
+  # Что показать игроку, когда он прибыл (дошёл до цели). Включайте любые сочетания.
+  # Подстановки те же, что выше. Боссбар здесь — для type: LOCATOR/COMPASS;
+  # при type: BOSSBAR «прибыл» показывает основной боссбар (bossbar.arrived-title).
+  arrived:
+    actionbar:
+      enabled: true
+      text: '&#cca3c8Вы прибыли на место:&r &#ffb3ce{color}&l{target}'
+    title:
+      enabled: false
+      title: '&aВы прибыли'
+      subtitle: '&7{region}'
+      # В тиках (20 = 1 секунда).
+      fade-in: 10
+      stay: 40
+      fade-out: 10
+    chat:
+      enabled: false
+      text: '&aВы прибыли на место GPS-метки: &f{region}'
+    bossbar:
+      enabled: false
+      text: '&a✔ Вы прибыли на место: &f{region}'
+      # color: PINK | BLUE | RED | GREEN | YELLOW | PURPLE | WHITE
+      color: GREEN
+      # style: SOLID | SEGMENTED_6 | SEGMENTED_10 | SEGMENTED_12 | SEGMENTED_20
+      style: SOLID
+  # Текст для заполнителя %qqregions_gps% (type: COMPASS); подстановки те же.
+  compass:
+    text: '&f{arrow} &7{region} &8{distance} &7бл.'
+    arrived-text: '&a{arrow} &7Вы на месте'
+  # Основной боссбар (type: BOSSBAR); подстановки те же.
+  bossbar:
+    title: '&f{arrow} &7{region} &8{distance} &7бл.'
+    arrived-title: '&a{arrow} &7Вы на месте'
+    color: GREEN
+    style: SOLID
+    # Как часто обновлять боссбар/метку, в тиках (20 = 1 секунда).
+    update-ticks: 10
+  # Символы стрелок ({arrow}): куда смотреть, чтобы идти к цели.
+  arrows:
+    forward: ⬆ # прямо
+    forward-right: ⬈ # прямо-вправо
+    right: ⮕ # вправо
+    back-right: ⬊ # назад-вправо
+    back: ⬇ # назад
+    back-left: ⬋ # назад-влево
+    left: ⬅ # влево
+    forward-left: ⬉ # прямо-влево
+    arrived: ⬆ # при прибытии - «вы на месте»

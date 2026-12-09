@@ -40,7 +40,7 @@
 #  {groups-list} — подсказка со списком групп, текущая выделена.
 #  Переводы групп и значений — в replace.yml (блоки flag-groups/flag-values).
 # ============================================================
-config-version: 4
+config-version: 5
 update_interval: 20   # перерисовка меню каждые N тиков; 0 = выключить автообновление
 
 Menus:
@@ -128,31 +128,32 @@ Menus:
       commands:
         - "@flag:{flag}:{next-state}"
       materials:
+        # ===== Базовые WorldGuard =====
         pvp: DIAMOND_SWORD
+        enderpearl: ENDER_PEARL
+        item-frame-rotation: ITEM_FRAME
+        lava-flow: LAVA_BUCKET
         build: OAK_PLANK
-        creeper-explosion: TNT
-        tnt-explosion: TNT
-        fall-damage: IRON_BOOTS
-        lightning: LIGHTNING_ROD
+        chorus-fruit-teleport: CHORUS_FRUIT
+        item-drop: DROPPER
+        item-pickup: HOPPER
+        other-explosion: FIREWORK_ROCKET
+        tnt: TNT
+        potion-splash: SPLASH_POTION
+        creeper-explosion: CREEPER_HEAD
+        tnt-explosion: TNT_MINECART
         fire-spread: FLINT_AND_STEEL
         lava-fire: MAGMA_BLOCK
         water-flow: WATER_BUCKET
-        ice-melt: ICE
-        snow-fall: SNOWBALL
-        snow-melt: SNOW_BLOCK
         block-break: WOODEN_PICKAXE
         block-place: GRASS_BLOCK
         chest-access: CHEST
         use: LEVER
         interact: STICK
-        vehicle-place: OAK_BOAT
-        vehicle-destroy: DIAMOND_PICKAXE
-        vehicle-use: MINECART
-        enderman-grief: ENDERMAN_SPAWN_EGG
-        ghast-fireball: FIRE_CHARGE
-        mob-spawning: BLAZE_SPAWN_EGG
+        mob-spawning: ZOMBIE_SPAWN_EGG
         animal-spawn: CHICKEN_SPAWN_EGG
-        monster-spawn: ZOMBIE_SPAWN_EGG
+        walljump: RABBIT_FOOT
+        monster-spawn: BLAZE_SPAWN_EGG
         passthrough: FEATHER
         invincible: SHIELD
         greeting: WRITABLE_BOOK
@@ -161,15 +162,94 @@ Menus:
         send-chat: OAK_SIGN
         receive-chat: OAK_HANGING_SIGN
         sleep: RED_BED
+        sit: SADDLE
+        crawling: TURTLE_HELMET
+        crawl: TURTLE_HELMET
         respawn: ENDER_CHEST
         send-title: PAINTING
         piston: PISTON
         allowed-cmds: COMMAND_BLOCK
-        blocked-cmds: COMMAND_BLOCK
+        blocked-cmds: BARRIER
         exit-override: END_PORTAL_FRAME
         entry: OAK_DOOR
         exit: DARK_OAK_DOOR
         territory-visible: LIGHT
+        monsters-spawning: WITHER_SKELETON_SKULL
+        fall-damage: IRON_BOOTS
+        lightning: LIGHTNING_ROD
+        ice-melt: ICE
+        snow-fall: SNOWBALL
+        snow-melt: SNOW_BLOCK
+        vehicle-place: OAK_BOAT
+        vehicle-destroy: DIAMOND_PICKAXE
+        vehicle-use: MINECART
+        enderman-grief: ENDERMAN_SPAWN_EGG
+        ghast-fireball: FIRE_CHARGE
+        # ===== WGEFP: предметы =====
+        disable-completely: TOTEM_OF_UNDYING
+        disable-throw: SNOWBALL
+        deny-item-drops: DROPPER
+        deny-item-pickup: HOPPER_MINECART
+        # ===== WGEFP: вход =====
+        entry-min-level: EXPERIENCE_BOTTLE
+        entry-max-level: ENCHANTED_BOOK
+        entry-permission: NAME_TAG
+        entry-deny-permission: BARRIER
+        player-count-limit: PLAYER_HEAD
+        # ===== WGEFP: автоматизация =====
+        command-on-entry: COMMAND_BLOCK
+        command-on-exit: CHAIN_COMMAND_BLOCK
+        console-command-on-entry: REPEATING_COMMAND_BLOCK
+        console-command-on-exit: COMMAND_BLOCK_MINECART
+        console-command-repeat: CLOCK
+        console-command-timer: COMPARATOR
+        chat-prefix: OAK_SIGN
+        chat-suffix: SPRUCE_SIGN
+        # ===== WGEFP: блоки/взаимодействие =====
+        allow-block-place: LIME_DYE
+        deny-block-place: GRAY_DYE
+        allow-block-break: GREEN_DYE
+        deny-block-break: RED_DYE
+        enderchest-access: ENDER_CHEST
+        permit-workbenches: CRAFTING_TABLE
+        inventory-craft: CRAFTING_TABLE
+        villager-trade: EMERALD
+        disable-collision: SCAFFOLDING
+        chunk-unload: MAP
+        nether-portals: OBSIDIAN
+        worldedit: WOODEN_AXE
+        lightning-damage: LIGHTNING_ROD
+        frostwalker: PACKED_ICE
+        play-sounds: NOTE_BLOCK
+        # ===== WGEFP: мобы =====
+        deny-mobspawn: ZOMBIE_HEAD
+        # ===== WGEFP: защита/эффекты =====
+        godmode: TOTEM_OF_UNDYING
+        keep-inventory: CHEST_MINECART
+        keep-exp: EXPERIENCE_BOTTLE
+        item-durability: ANVIL
+        fly: ELYTRA
+        glide: PHANTOM_MEMBRANE
+        walk-speed: LEATHER_BOOTS
+        fly-speed: FEATHER
+        blocked-effects: MILK_BUCKET
+        give-effects: POTION
+        # ===== WGEFP: прочее =====
+        hide-players: GLASS
+        chambered-enderpearl: ENDER_EYE
+        teleport-on-entry: ENDER_PEARL
+        teleport-on-exit: EYE_OF_ENDER
+        join-location: COMPASS
+        respawn-location: RECOVERY_COMPASS
+        # ===== AuraSkills =====
+        auraskills-custom-loot: CHEST
+        auraskills-xp-gain: EXPERIENCE_BOTTLE
+        auraskills-xp-gain-agility: FEATHER
+        auraskills-xp-gain-alchemy: BREWING_STAND
+        auraskills-xp-gain-archery: BOW
+        auraskills-xp-gain-defense: SHIELD
+        auraskills-xp-gain-enchanting: ENCHANTING_TABLE
+        auraskills-xp-gain-excavation: IRON_SHOVEL
     navigation:
       prev:
         material: ARROW
@@ -192,6 +272,16 @@ Menus:
         slot: 4
         commands:
           - "@flag-search"
+      sort:
+        material: HOPPER
+        name: "&eСортировка"
+        lore:
+          - "&7Сейчас: &f{flag-sort}"
+          - "&7{flag-sort-list}"
+          - "&7ЛКМ — следующий режим"
+        slot: 49
+        commands:
+          - "@flag-sort"
   "member":
     role-required: member
     priority: 20
@@ -387,6 +477,16 @@ Menus:
         slot: 4
         commands:
           - "@flag-search"
+      sort:
+        material: HOPPER
+        name: "&eСортировка"
+        lore:
+          - "&7Сейчас: &f{flag-sort}"
+          - "&7{flag-sort-list}"
+          - "&7ЛКМ — следующий режим"
+        slot: 5
+        commands:
+          - "@flag-sort"
   "default":
     priority: 5
     permission-group: ""
@@ -483,3 +583,13 @@ Menus:
         slot: 4
         commands:
           - "@flag-search"
+      sort:
+        material: HOPPER
+        name: "&eСортировка"
+        lore:
+          - "&7Сейчас: &f{flag-sort}"
+          - "&7{flag-sort-list}"
+          - "&7ЛКМ — следующий режим"
+        slot: 5
+        commands:
+          - "@flag-sort"

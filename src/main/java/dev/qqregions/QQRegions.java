@@ -6,6 +6,7 @@ import dev.qqregions.config.Lang;
 import dev.qqregions.config.ReplaceManager;
 import dev.qqregions.gui.MenuManager;
 import dev.qqregions.highlight.HighlightManager;
+import dev.qqregions.listener.MonsterSpawnListener;
 import dev.qqregions.market.MarketHolos;
 import dev.qqregions.market.MarketManager;
 import dev.qqregions.papi.QQExpansion;
@@ -46,6 +47,7 @@ public final class QQRegions extends JavaPlugin {
     private ShopManager shop;
     private MarketHolos marketHolos;
     private dev.qqregions.gui.SkullResolver skulls;
+    private dev.qqregions.gps.GpsManager gps;
 
     public static QQRegions get() {
         return instance;
@@ -83,12 +85,14 @@ public final class QQRegions extends JavaPlugin {
         this.shop = new ShopManager(this);
         this.marketHolos = new MarketHolos(this);
         this.skulls = new dev.qqregions.gui.SkullResolver(this);
+        this.gps = new dev.qqregions.gps.GpsManager(this);
         Bukkit.getPluginManager().registerEvents(skulls, this);
         Bukkit.getPluginManager().registerEvents(interactListener, this);
         Bukkit.getPluginManager().registerEvents(toolGuard, this);
         Bukkit.getPluginManager().registerEvents(selections, this);
         Bukkit.getPluginManager().registerEvents(menus, this);
         Bukkit.getPluginManager().registerEvents(highlight, this);
+        Bukkit.getPluginManager().registerEvents(new MonsterSpawnListener(this), this);
 
         // Одноразовая зачистка осиротевших блок-дисплеев подсветки из старых
         // сборок (сохранялись в чанки и наслаивались после рестарта).
@@ -129,6 +133,9 @@ public final class QQRegions extends JavaPlugin {
         marketHolos.tick();
         weImportTick();
         marketTick();
+        if (gps != null) {
+            gps.tick();
+        }
     }
 
     private int weImportCounter = 0;
@@ -184,6 +191,9 @@ public final class QQRegions extends JavaPlugin {
         }
         if (skulls != null) {
             skulls.clear();
+        }
+        if (gps != null) {
+            gps.stopAll();
         }
         if (commands != null) {
             commands.unregister();
@@ -252,6 +262,11 @@ public final class QQRegions extends JavaPlugin {
     /** Защита от чужих инструментов и команд WorldEdit/WorldGuard. */
     public dev.qqregions.compat.ExternalToolGuard toolGuard() {
         return toolGuard;
+    }
+
+    /** GPS по территории: боссбар/компас со стрелкой. */
+    public dev.qqregions.gps.GpsManager gps() {
+        return gps;
     }
 
     /** Подробный лог в консоль, если в config.yml включён debug: true. */

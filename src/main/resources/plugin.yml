@@ -17,6 +17,8 @@ softdepend:
   - JustTeams
   - WorldEdit
   - FastAsyncWorldEdit
+  - packetevents
+  - PacketEvents
 
 permissions:
   qqregions.use:
@@ -77,4 +79,16 @@ permissions:
     default: op
   qqregions.bypass.external-tools:
     description: Пользоваться инструментами и командами WorldEdit/WorldGuard (//wand, выбор кожей)
+    default: op
+  qqregions.region.view:
+    description: Право просмотра территорий (проверяется в %qqregions_region_viewing%)
+    default: op
+  qqregions.gps:
+    description: GPS до территории (/region gps <регион> [время])
+    default: true
+  qqregions.gps.other:
+    description: Задавать/выключать GPS другому игроку (/region gps <регион> <игрок>)
+    default: op
+  qqregions.gps.regions:
+    description: GPS к чужим территориям (и видеть их в подсказках)
     default: op

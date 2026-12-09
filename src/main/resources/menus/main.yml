@@ -38,25 +38,32 @@ Menus:
       tooltip: false
     buttons:
       "market":
-        slot: 10
+        slot: 11
         material: CHEST
         name: "&6Магазин территорий"
         lore:
           - "&7Аренда/Покупка территорий"
-          - "&7Выставить свой на продажу/в аренду"
+          - ""
+          - "&7Выставить свою территорию"
+          - "&7на продажу/в аренду"
         commands:
           - "@menu:market"
       "myregion":
-        slot: 11
+        slot: 12
         material: MAP
         name: "&bТерритория"
         lore:
-          - "&7Все территории и ваши"
-          - "&7Клик по региону — инфо и управление"
+          #- "{my-region-lore}"
+          - "&7Здесь можно найти вашу"
+          - "&7или другие территории"
+          - ""
+          - "&7Первая территория - текущая"
+          - ""
+          - "&6ЛКМ &7по региону — инфо и управление"
         commands:
           - "@menu:myregions"
       "regionsearch":
-        slot: 12
+        slot: 13
         material: COMPASS
         name: "&eПоиск территории"
         lore:
@@ -65,7 +72,7 @@ Menus:
         commands:
           - "@region-search"
       "myoffers":
-        slot: 13
+        slot: 14
         material: GOLD_NUGGET
         name: "&6Мои объявления"
         lore:
@@ -74,29 +81,30 @@ Menus:
         commands:
           - "@market-mine"
       "blocks":
-        slot: 14
+        slot: 15
         material: GOLD_BLOCK
         name: "&6Расширение территорий"
         lore:
-          - "&7Пакеты площади и «+N территорий»"
+          - "&7Пакеты площади, «+N территорий»"
+          - "&7и флаги привата за монеты"
         commands:
           - "@menu:blocks"
-      "myflags":
-        slot: 15
-        material: WRITABLE_BOOK
-        name: "&bМои флаги"
-        lore:
-          - "&7Купленные в магазине флаги"
-        commands:
-          - "@menu:myflags"
-      "flagshop":
-        slot: 16
-        material: REDSTONE_TORCH
-        name: "&eМагазин флагов"
-        lore:
-          - "&7Покупка доступных флагов"
-        commands:
-          - "@menu:flagshop"
+      #"myflags":
+      #  slot: 15
+      #  material: WRITABLE_BOOK
+      #  name: "&bМои флаги"
+      #  lore:
+      #    - "&7Купленные в магазине флаги"
+      #  commands:
+      #    - "@menu:myflags"
+      #"flagshop":
+      #  slot: 16
+      #  material: REDSTONE_TORCH
+      #  name: "&eМагазин флагов"
+      #  lore:
+      #    - "&7Покупка доступных флагов"
+      #  commands:
+      #    - "@menu:flagshop"
       "help":
         slot: 8
         material: BOOK
@@ -104,6 +112,8 @@ Menus:
         lore:
           - "&7Выделение, территория, флаги,"
           - "&7подсветка, рынок, аренда, рейды"
+          - ""
+          - "&6ЛКМ &8- &7чтобы посмотреть команды"
         commands:
           - "@menu:help"
       "create":
@@ -112,6 +122,11 @@ Menus:
         name: "&aСоздать территорию"
         lore:
           - "&7Нажмите чтобы создать территорию"
+          - ""
+          - "&7Доступно 3 вида выделения области:"
+          - "&f1. &7Выделение топором(рядом)."
+          - "&f2. &7Выделение кнопкой(удаленно)."
+          - "&f3. &7Интерактивное выделение колесом мыши."
           - ""
           - "&7Проверьте справку в углу меню"
           - "&7чтобы изучить команды территорий."

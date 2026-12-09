@@ -230,7 +230,16 @@ public class MenuItem {
         }
 
         Material m = Material.matchMaterial(raw);
-        ItemStack item = new ItemStack(m == null ? Material.STONE : m, Math.max(1, Math.min(64, amount)));
+        // Защита от материалов-блоков, которые не являются предметами
+        // (например FROSTED_ICE, ENDER_CHEST и т.п.) — иначе весь рендер
+        // меню падает с IllegalArgumentException.
+        if (m == null || !m.isItem()) {
+            if (plugin != null) {
+                plugin.getLogger().warning("MenuItem: материал «" + raw + "» не является предметом, заменён на STONE");
+            }
+            m = Material.STONE;
+        }
+        ItemStack item = new ItemStack(m, Math.max(1, Math.min(64, amount)));
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
             decorate(item, meta, plugin, player, ctx);

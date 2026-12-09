@@ -42,7 +42,12 @@ public class SelectCommand {
             startInteractive(p);
             return;
         }
-        switch (args[0].toLowerCase(Locale.ROOT)) {
+        String sub0 = args[0].toLowerCase(Locale.ROOT);
+        if (!sub0.equals("view")) {
+            // Прежние точки дальше радиуса перепривязки — сброс границ целиком.
+            plugin.selections().dropIfFar(p);
+        }
+        switch (sub0) {
             case "pos":
                 pos(p, args);
                 break;

@@ -72,6 +72,7 @@ public final class Yml {
             plugin.saveResource(resource, false);
             return;
         }
+        dedupeFile(plugin.getLogger(), file);
         YamlConfiguration jar = jar(plugin, resource);
         if (jar == null) {
             return;
@@ -122,7 +123,8 @@ public final class Yml {
     // ---------- сохранение с переносом комментариев ----------
 
     private static final Pattern KEY_LINE =
-            Pattern.compile("^(\\s*)([A-Za-z0-9_.\\-]+)\\s*:.*$");
+            // Ключ в кавычках тоже (в меню это "owner", "member", ...).
+            Pattern.compile("^(\\s*)\"?([A-Za-z0-9_.\\-]+)\"?\\s*:.*$");
 
     /** Сохранить конфиг, перенеся комментарии из старой версии файла на те же
      *  ключи (новые ключи пишутся без комментариев). Нужен там, где файл может
@@ -140,8 +142,22 @@ public final class Yml {
 
     /** Ключ строки (маппинг) из дампа: только строки вида " indent key:".
      *  Списки ("- ...") и прочее игнорируются — их строки проходят как есть. */
+    /** Ключ строки (мэппинг) из дампа: только строки вида " indent key:".
+     *  Списки ("- ...") и прочее игнорируются — их строки проходят как есть.
+     *  ВАЖНО: перед разбором убирается хвостовой CR (файлы в Windows с CRLF) —
+     *  иначе строка "key: value\r" НЕ матчится по regex (точка не ест \r),
+     *  ключ не распознаётся, комментарии приклеиваются к чужим ключам ->
+     *  при каждом обновлении плагина комментарии дублируются в конфиге. */
     private static boolean parseKeyLine(String line, List<String> keys, List<Integer> inds) {
-        Matcher m = KEY_LINE.matcher(line);
+        if (line == null) {
+            return false;
+        }
+        int end = line.length();
+        while (end > 0 && (line.charAt(end - 1) == '\r' || line.charAt(end - 1) == '\n')) {
+            end--;
+        }
+        String raw = end == line.length() ? line : line.substring(0, end);
+        Matcher m = KEY_LINE.matcher(raw);
         if (!m.matches()) {
             return false;
         }
@@ -175,6 +191,24 @@ public final class Yml {
         return -1;
     }
 
+    /**
+     * Продолжение многострочного значения? (строка внутри незакрытой кавычки).
+     * Такие строки начинаются с «#» (например «#59806f{region}&7.'») и НЕ
+     * являются комментариями - иначе сборка мусора ломает YAML.
+     */
+    private static boolean insideString(String line, boolean[] inS, boolean[] inD) {
+        boolean wasInside = inS[0] || inD[0];
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '\'' && !inD[0]) {
+                inS[0] = !inS[0];
+            } else if (c == '"' && !inS[0]) {
+                inD[0] = !inD[0];
+            }
+        }
+        return wasInside;
+    }
+
     /** Инлайновые комментарии старых ключей (дот-путь -> " #..." без ведущей
      *  части строки). Для пустых значений вида `key: "" #"пояснение"` — чтобы
      *  при перезаписи пояснение не терялось, а значение оставалось пустым. */
@@ -182,9 +216,12 @@ public final class Yml {
         Map<String, String> out = new HashMap<>();
         List<String> keys = new ArrayList<>();
         List<Integer> inds = new ArrayList<>();
+        boolean[] inS = {false};
+        boolean[] inD = {false};
         for (String line : old.split("\n", -1)) {
+            boolean inside = insideString(line, inS, inD);
             String t = line.trim();
-            if (t.startsWith("#") || t.startsWith("-")) {
+            if (inside || t.startsWith("#") || t.startsWith("-")) {
                 continue;
             }
             if (!parseKeyLine(line, keys, inds)) {
@@ -224,13 +261,16 @@ public final class Yml {
         List<String> keys = new ArrayList<>();
         List<Integer> inds = new ArrayList<>();
         List<String> pending = new ArrayList<>();
+        boolean[] inS = {false};
+        boolean[] inD = {false};
         for (String line : old.split("\n", -1)) {
+            boolean inside = insideString(line, inS, inD);
             String t = line.trim();
-            if (t.startsWith("#")) {
+            if (!inside && t.startsWith("#")) {
                 pending.add(line);
                 continue;
             }
-            if (t.startsWith("-")) {
+            if (inside || t.startsWith("-")) {
                 continue;
             }
             if (!parseKeyLine(line, keys, inds)) {
@@ -239,17 +279,321 @@ public final class Yml {
             if (!pending.isEmpty()) {
                 String path = pathOf(keys);
                 out.putIfAbsent(path, new ArrayList<>());
-                out.get(path).addAll(pending);
+                out.get(path).addAll(collapseRepeats(pending));
             }
             pending.clear();
+        }
+        if (!pending.isEmpty()) {
+            // Комментарии в самом конце файла (после последнего ключа).
+            out.put(EOF_KEY, new ArrayList<>(collapseRepeats(pending)));
         }
         return out;
     }
 
+    /** Служебный ключ для комментариев после последнего ключа файла. */
+    private static final String EOF_KEY = "\u0000eof";
+
+    /**
+     * Схлопывает серию комментариев, состоящую из N одинаковых повторов блока
+     * (A A A -> A, повтор может быть и неполным в конце). Сравнение без учёта
+     * отступов и \r. Серию без периода возвращает как есть.
+     */
+    private static List<String> collapseRepeats(List<String> run) {
+        int n = run.size();
+        for (int p = 1; p <= n / 2; p++) {
+            boolean ok = true;
+            for (int k = p; k < n; k++) {
+                if (!run.get(k).trim().equals(run.get(k % p).trim())) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (ok) {
+                return new ArrayList<>(run.subList(0, p));
+            }
+        }
+        return run;
+    }
+
+    /**
+     * Как {@link #collapseRepeats}, но серия может содержать ПУСТЫЕ строки:
+     * шапка файла, продублированная через пустую строку
+     * («шапка, пусто, шапка, пусто»), схлопывается в одну. Повторяющийся блок
+     * обязан содержать хотя бы одну строку-комментарий, поэтому обычные
+     * несколько пустых строк подряд не трогаются.
+     *
+     * <p>ВАЖНО: период ищется по строкам БЕЗ пустых (одна случайно не на своём
+     * месте пустая строка — например, дубль №2 вставлен без разделителя, а
+     * дубль №1 отделён пустой строкой от исходника — раньше ломала поиск
+     * периода целиком, и 16-кратный дубль шапки lang.yml вообще не схлопывался).
+     * Отступ пустых строк по краям серии (до первого и после последнего
+     * комментария) сохраняется, остальные — часть мусора и выбрасываются.
+     */
+    private static List<String> collapseRepeatsWithBlanks(List<String> run) {
+        List<String> core = new ArrayList<>();
+        for (String l : run) {
+            if (!l.trim().isEmpty()) {
+                core.add(l);
+            }
+        }
+        if (core.isEmpty()) {
+            return run;
+        }
+        int n = core.size();
+        for (int p = 1; p <= n / 2; p++) {
+            if (n % p != 0) {
+                continue;
+            }
+            boolean hasComment = false;
+            for (int i = 0; i < p; i++) {
+                if (core.get(i).trim().startsWith("#")) {
+                    hasComment = true;
+                    break;
+                }
+            }
+            if (!hasComment) {
+                continue;
+            }
+            boolean ok = true;
+            for (int k = p; k < n; k++) {
+                if (!core.get(k).trim().equals(core.get(k % p).trim())) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (ok) {
+                List<String> out = new ArrayList<>();
+                if (run.get(0).trim().isEmpty()) {
+                    out.add("");
+                }
+                out.addAll(core.subList(0, p));
+                if (run.get(run.size() - 1).trim().isEmpty() && run.size() > 1) {
+                    out.add("");
+                }
+                return out;
+            }
+        }
+        return run;
+    }
+
+    /**
+     * Строка-«эхо»: комментарий, чей текст (без ведущих «#»/пробела) буквально
+     * совпадает с хвостом одной из недавних НЕкомментарийных строк файла —
+     * это случайно продублированный кусок многострочного YAML-значения
+     * (например {@code '#59806f{region}&7.'} — перенос строки внутри кавычек
+     * сам по себе начинается с «#», раз в значении встречается hex-цвет), а не
+     * настоящий документирующий комментарий. В отличие от обычных дублей,
+     * такая строка не нужна НИ В ОДНОЙ копии — удаляется целиком.
+     */
+    private static boolean isEchoOfRecentContent(String line, List<String> recentContent) {
+        String t = line.trim();
+        if (!t.startsWith("#") || recentContent.isEmpty()) {
+            return false;
+        }
+        String norm = t.substring(1).trim();
+        if (norm.isEmpty()) {
+            return false;
+        }
+        return recentContent.contains(norm);
+    }
+
+    /** Нормализованная форма «хвоста» реальной (некомментарийной) строки для
+     *  сравнения с {@link #isEchoOfRecentContent}: без ведущих пробелов и,
+     *  если строка сама начинается с «#» (перенос значения с hex-цветом или
+     *  похожим), без этой решётки тоже — чтобы сравнение было симметричным. */
+    private static String normalizeContentLine(String line) {
+        String t = line.trim();
+        if (t.startsWith("#")) {
+            t = t.substring(1).trim();
+        }
+        return t;
+    }
+
+    /**
+     * Убирает комментарии из дампа Bukkit. На Paper 1.18+ YamlConfiguration
+     * сам хранит и пишет комментарии (parseComments), поэтому дамп, к которому
+     * мы потом ещё раз добавляем комментарии из старого файла, содержал каждый
+     * комментарий дважды при каждом сохранении. Пустые строки и инлайновые
+     * комментарии остаются; строки внутри многострочных значений в кавычках
+     * (они тоже могут начинаться с «#») не трогаем.
+     */
+    private static String stripNativeComments(String nv) {
+        StringBuilder sb = new StringBuilder(nv.length());
+        boolean[] inS = {false};
+        boolean[] inD = {false};
+        String[] lines = nv.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            boolean inside = insideString(line, inS, inD);
+            if (!inside && line.trim().startsWith("#")) {
+                continue;
+            }
+            sb.append(line);
+            if (i < lines.length - 1) {
+                sb.append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Разовая чистка файла от уже накопленных дублей комментариев: подряд идущие
+     * одинаковые блоки (A A A -> A) схлопываются, а строки-«эхо» хвоста
+     * многострочных значений (см. {@link #isEchoOfRecentContent}) удаляются
+     * полностью. Вызывается при старте/релоаде до чтения файла; если
+     * что-то поменялось - рядом остаётся копия {@code <имя>.comments.bak}.
+     * Значения и ключи не затрагиваются — только комментарии.
+     */
+    public static void dedupeFile(java.util.logging.Logger log, File file) {
+        try {
+            if (file == null || !file.isFile()) {
+                return;
+            }
+            String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+            String[] lines = text.split("\n", -1);
+            List<String> out = new ArrayList<>(lines.length);
+            boolean[] inS = {false};
+            boolean[] inD = {false};
+            List<String> run = new ArrayList<>();
+            // Последние несколько «реальных» (не-комментарийных) физических
+            // строк — в т.ч. строки-продолжения многострочных значений в
+            // кавычках (они тоже МОГУТ начинаться с «#», например hex-цвет
+            // '#59806f{region}&7.' на новой строке): сравниваем с ними, чтобы
+            // отличить настоящий комментарий от случайно задублированного
+            // хвоста такого значения.
+            List<String> recentContent = new ArrayList<>();
+            boolean changed = false;
+            boolean echoRemoved = false;
+            for (String line : lines) {
+                boolean inside = insideString(line, inS, inD);
+                boolean comment = !inside && line.trim().startsWith("#");
+                boolean blank = !inside && line.trim().isEmpty();
+                if (comment && isEchoOfRecentContent(line, recentContent)) {
+                    echoRemoved = true;
+                    continue; // мусор — не нужна ни одна копия
+                }
+                if (comment || (blank && !run.isEmpty())) {
+                    run.add(line);   // пустые строки внутри серии комментариев — часть серии
+                    continue;
+                }
+                if (!run.isEmpty()) {
+                    List<String> c = collapseRepeatsWithBlanks(run);
+                    changed |= c.size() != run.size();
+                    out.addAll(c);
+                    run.clear();
+                }
+                out.add(line);
+                if (!line.trim().isEmpty()) {
+                    recentContent.add(normalizeContentLine(line));
+                    if (recentContent.size() > 6) {
+                        recentContent.remove(0);
+                    }
+                }
+            }
+            if (!run.isEmpty()) {
+                List<String> c = collapseRepeatsWithBlanks(run);
+                changed |= c.size() != run.size();
+                out.addAll(c);
+            }
+            changed |= echoRemoved;
+            if (!changed) {
+                return;
+            }
+            File bak = new File(file.getParentFile(), file.getName() + ".comments.bak");
+            Files.copy(file.toPath(), bak.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            Files.write(file.toPath(), String.join("\n", out).getBytes(StandardCharsets.UTF_8));
+            if (log != null) {
+                log.info(file.getName() + ": убраны дубли комментариев (копия: " + bak.getName() + ")");
+            }
+        } catch (Throwable e) {
+            if (log != null) {
+                log.warning("Не удалось почистить комментарии в " + file.getName() + ": " + e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Убирает повторяющиеся одинаковые БЛОКИ комментариев.
+     * Баг старых версий оставлял в конфиге копии целого блока комментариев
+     * (например 4 одинаковых блока подряд) - здесь схлопываем в один.
+     */
+    private static List<String> dedupeCommentBlocks(List<String> comments) {
+        List<String> out = new ArrayList<>();
+        int i = 0;
+        while (i < comments.size()) {
+            int j = i;
+            while (j < comments.size() && comments.get(j).trim().startsWith("#")) {
+                j++;
+            }
+            int n = j - i;
+            boolean dup = out.size() >= n;
+            if (dup) {
+                for (int k = 0; k < n; k++) {
+                    String a = out.get(out.size() - n + k).trim();
+                    String b = comments.get(i + k).trim();
+                    if (!a.equals(b)) {
+                        dup = false;
+                        break;
+                    }
+                }
+            }
+            if (!dup) {
+                out.addAll(comments.subList(i, j));
+            }
+            i = j;
+        }
+        return out;
+    }
+
+    /** Блок комментариев (список строк) или null, если это не комментарии. */
+    private static List<String> asBlock(List<String> lines, int from) {
+        int j = from;
+        while (j < lines.size() && lines.get(j).trim().startsWith("#")) {
+            j++;
+        }
+        return j > from ? lines.subList(from, j) : null;
+    }
+
+    /**
+     * То же, что {@link #savePreserving(File, FileConfiguration)}, но ключам без
+     * комментариев в файле подставляются комментарии из дефолтного файла jar
+     * (так новые разделы, например gps, появляются сразу с пояснениями).
+     */
+    public static void savePreserving(File file, FileConfiguration cfg, String jarText) throws IOException {
+        String nv = cfg.saveToString();
+        if (!file.exists()) {
+            Files.write(file.toPath(), nv.getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        String old = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+        Files.write(file.toPath(), preserveComments(old, nv, jarText).getBytes(StandardCharsets.UTF_8));
+    }
+
     /** Перекинуть сохранённые комментарии в новый дамп по совпадающим ключам. */
     private static String preserveComments(String old, String nv) {
+        return preserveComments(old, nv, null);
+    }
+
+    private static String preserveComments(String old, String nv, String jarText) {
         Map<String, List<String>> comments = collectComments(old);
+        Map<String, String> jarInline = null;
+        if (jarText != null) {
+            Map<String, List<String>> jc = collectComments(jarText);
+            jc.remove(EOF_KEY);
+            for (Map.Entry<String, List<String>> e : jc.entrySet()) {
+                comments.putIfAbsent(e.getKey(), e.getValue());
+            }
+            jarInline = collectInline(jarText);
+        }
+        // Дамп Bukkit уже содержит комментарии (parseComments) - убираем их,
+        // иначе ниже они добавятся второй раз (причина дублей в конфигах).
+        nv = stripNativeComments(nv);
         Map<String, String> inline = collectInline(old);
+        if (jarInline != null) {
+            for (Map.Entry<String, String> e : jarInline.entrySet()) {
+                inline.putIfAbsent(e.getKey(), e.getValue());
+            }
+        }
         if (comments.isEmpty() && inline.isEmpty()) {
             return nv;
         }
@@ -257,6 +601,11 @@ public final class Yml {
         StringBuilder out = new StringBuilder(nv.length() + 512);
         List<String> keys = new ArrayList<>();
         List<Integer> inds = new ArrayList<>();
+        // Последний выведенный блок комментариев: одинаковый блок подряд (в
+        // пределах одной секции) выводим только один раз - это чинит спам
+        // копий, который оставляли старые версии.
+        List<String> lastBlock = null;
+        int lastIndent = -1;
         for (String line : nv.split("\n")) {
             String t = line.trim();
             if (t.startsWith("-") || !parseKeyLine(line, keys, inds)) {
@@ -264,12 +613,39 @@ public final class Yml {
                 continue;
             }
             String path = pathOf(keys);
+            int indent = inds.isEmpty() ? 0 : inds.get(inds.size() - 1);
+            if (lastBlock != null && indent < lastIndent) {
+                lastBlock = null;      // вышли из секции
+            }
             if (!placed.contains(path)) {
                 placed.add(path);
                 List<String> cs = comments.get(path);
                 if (cs != null) {
-                    for (String c : cs) {
-                        out.append(c).append('\n');
+                    int i = 0;
+                    while (i < cs.size()) {
+                        List<String> block = asBlock(cs, i);
+                        if (block == null) {
+                            i++;
+                            continue;
+                        }
+                        boolean dup = lastBlock != null && lastIndent == indent
+                                && lastBlock.size() == block.size();
+                        if (dup) {
+                            for (int k = 0; k < block.size(); k++) {
+                                if (!lastBlock.get(k).trim().equals(block.get(k).trim())) {
+                                    dup = false;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!dup) {
+                            for (String c : block) {
+                                out.append(c).append('\n');
+                            }
+                            lastBlock = new ArrayList<>(block);
+                            lastIndent = indent;
+                        }
+                        i += block.size();
                     }
                 }
             }
@@ -278,6 +654,16 @@ public final class Yml {
                 out.append(line).append(tail).append('\n');
             } else {
                 out.append(line).append('\n');
+            }
+        }
+        List<String> eof = comments.get(EOF_KEY);
+        if (eof != null) {
+            String s = out.toString();
+            if (!s.endsWith("\n")) {
+                out.append('\n');
+            }
+            for (String c : eof) {
+                out.append(c).append('\n');
             }
         }
         return out.toString();

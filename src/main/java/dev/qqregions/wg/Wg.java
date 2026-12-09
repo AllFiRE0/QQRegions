@@ -20,6 +20,7 @@ import com.sk89q.worldguard.protection.managers.RegionManager;
 import com.sk89q.worldguard.protection.managers.RemovalStrategy;
 import com.sk89q.worldguard.protection.managers.storage.StorageException;
 import com.sk89q.worldguard.protection.regions.ProtectedCuboidRegion;
+import com.sk89q.worldguard.protection.regions.ProtectedPolygonalRegion;
 import dev.qqregions.QQRegions;
 import dev.qqregions.selection.Selection;
 import org.bukkit.Bukkit;
@@ -46,6 +47,17 @@ public class Wg {
     private StateFlag territoryVisible;
     /** Кастомный флаг типа подсветки региона: particles|blocks|territory. */
     private StringFlag territoryType;
+    /** Кастомный флаг «GPS запрещён для региона» (allow = запрещён). */
+    private StateFlag gpsBlocked;
+    /** Кастомный флаг «появление монстров»: deny = запрет естественного спавна враждебных. */
+    private StateFlag monstersSpawning;
+    /** Кастомный платный флаг «телепорт владельцам»: allow = разрешает кнопку
+     *  телепорта в info-меню рядовым владельцам (не админам). Дефолт — deny:
+     *  флаг нужно КУПИТЬ в магазине и ВРУЧНУЮ включить на регионе. */
+    private StateFlag teleportOwners;
+    /** Последний исключённый (удалённый) игрок по id региона —
+     *  для плейсхолдера %qqregions_region_expelled%. */
+    private final java.util.Map<String, String> lastExpelled = new java.util.concurrent.ConcurrentHashMap<>();
 
     public Wg(QQRegions plugin) {
         this.plugin = plugin;
@@ -65,7 +77,7 @@ public class Wg {
                 registry.register(territoryVisible);
                 plugin.getLogger().info("Зарегистрирован флаг territory-visible (StateFlag, дефолт deny).");
             } catch (FlagConflictException | IllegalArgumentException | IllegalStateException e) {
-                Flag<?> existing = registry.get("territory-visible");
+                Flag<?> existing = lookupOrForce(registry, "territory-visible", territoryVisible);
                 if (existing instanceof StateFlag) {
                     territoryVisible = (StateFlag) existing;
                     plugin.getLogger().info("Флаг territory-visible уже был зарегистрирован — использую существующий.");
@@ -91,7 +103,7 @@ public class Wg {
             registry.register(territoryType);
             plugin.getLogger().info("Зарегистрирован флаг territory-type (StringFlag).");
         } catch (FlagConflictException | IllegalArgumentException | IllegalStateException e) {
-            Flag<?> existing = registry.get("territory-type");
+            Flag<?> existing = lookupOrForce(registry, "territory-type", territoryType);
             if (existing instanceof StringFlag) {
                 territoryType = (StringFlag) existing;
                 plugin.getLogger().info("Флаг territory-type уже был зарегистрирован — использую существующий.");
@@ -102,6 +114,108 @@ public class Wg {
                         + " (ожидался StringFlag) — тип подсветки будет браться по умолчанию из config.");
             }
         }
+        // Флаг «GPS запрещён для этого региона» (allow = GPS не работает).
+        try {
+            gpsBlocked = new StateFlag("gps-blocked", false);
+            registry.register(gpsBlocked);
+            plugin.getLogger().info("Зарегистрирован флаг gps-blocked (StateFlag, дефолт deny).");
+        } catch (FlagConflictException | IllegalArgumentException | IllegalStateException e) {
+            Flag<?> existing = lookupOrForce(registry, "gps-blocked", gpsBlocked);
+            if (existing instanceof StateFlag) {
+                gpsBlocked = (StateFlag) existing;
+                plugin.getLogger().info("Флаг gps-blocked уже был зарегистрирован — использую существующий.");
+            } else {
+                gpsBlocked = null;
+                plugin.getLogger().warning("Флаг gps-blocked зарегистрирован с типом "
+                        + (existing == null ? "null" : existing.getClass().getSimpleName())
+                        + " (ожидался StateFlag) — запрет GPS по региону не будет работать.");
+            }
+        }
+        // Флаг «появление монстров»: deny = запрет ЕСТЕСТВЕННОГО спавна враждебных.
+        // Спавнеры/рассадники/яйца/команды призыва не блокируются.
+        try {
+            monstersSpawning = new StateFlag("monsters-spawning", true);
+            registry.register(monstersSpawning);
+            plugin.getLogger().info("Зарегистрирован флаг monsters-spawning (StateFlag, дефолт allow).");
+        } catch (FlagConflictException | IllegalArgumentException | IllegalStateException e) {
+            Flag<?> existing = lookupOrForce(registry, "monsters-spawning", monstersSpawning);
+            if (existing instanceof StateFlag) {
+                monstersSpawning = (StateFlag) existing;
+                plugin.getLogger().info("Флаг monsters-spawning уже был зарегистрирован — использую существующий.");
+            } else {
+                monstersSpawning = null;
+                plugin.getLogger().warning("Флаг monsters-spawning зарегистрирован с типом "
+                        + (existing == null ? "null" : existing.getClass().getSimpleName())
+                        + " (ожидался StateFlag) — флаг появления монстров не будет работать.");
+            }
+        }
+        // Платный флаг «телепорт владельцам»: allow = владелец региона (не админ)
+        // может пользоваться кнопкой телепорта в info-меню. Дефолт — DENY:
+        // по умолчанию выключен, пока владелец не купит и не включит его сам.
+        try {
+            teleportOwners = new StateFlag("teleport-owners", false);
+            registry.register(teleportOwners);
+            plugin.getLogger().info("Зарегистрирован флаг teleport-owners (StateFlag, дефолт deny).");
+        } catch (FlagConflictException | IllegalArgumentException | IllegalStateException e) {
+            Flag<?> existing = lookupOrForce(registry, "teleport-owners", teleportOwners);
+            if (existing instanceof StateFlag) {
+                teleportOwners = (StateFlag) existing;
+                plugin.getLogger().info("Флаг teleport-owners уже был зарегистрирован — использую существующий.");
+            } else {
+                teleportOwners = null;
+                plugin.getLogger().warning("Флаг teleport-owners зарегистрирован с типом "
+                        + (existing == null ? "null" : existing.getClass().getSimpleName())
+                        + " (ожидался StateFlag) — платный телепорт владельцам не будет работать.");
+            }
+        }
+    }
+
+    /**
+     * Ищет флаг в реестре; если его там нет (реестр WorldGuard уже закрыт —
+     * плагин загружен через PlugManX после старта сервера), временно открывает
+     * реестр рефлексией и регистрирует наш флаг. При обычном старте сюда не
+     * доходит: register() в onLoad проходит штатно. Любая ошибка → null,
+     * как и раньше.
+     */
+    private Flag<?> lookupOrForce(FlagRegistry registry, String name, Flag<?> mine) {
+        Flag<?> existing = registry.get(name);
+        if (existing == null && mine != null && forceRegister(registry, mine)) {
+            existing = registry.get(name);
+            if (existing != null) {
+                plugin.getLogger().info("Флаг " + name + " зарегистрирован после старта WorldGuard "
+                        + "(горячая загрузка). Для регионов с уже сохранённым флагом выполните /wg reload.");
+            }
+        }
+        return existing;
+    }
+
+    private static boolean forceRegister(FlagRegistry registry, Flag<?> flag) {
+        try {
+            java.lang.reflect.Field f = registry.getClass().getDeclaredField("initialized");
+            f.setAccessible(true);
+            boolean old = f.getBoolean(registry);
+            f.setBoolean(registry, false);
+            try {
+                registry.register(flag);
+            } finally {
+                f.setBoolean(registry, old);
+            }
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Запрещает ли регион GPS (флаг gps-blocked = allow). */
+    public boolean gpsBlocked(ProtectedRegion region) {
+        if (region == null || gpsBlocked == null) {
+            return false;
+        }
+        try {
+            return region.getFlag(gpsBlocked) == StateFlag.State.ALLOW;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     public StateFlag territoryVisibleFlag() {
@@ -110,6 +224,26 @@ public class Wg {
 
     public StringFlag territoryTypeFlag() {
         return territoryType;
+    }
+
+    public StateFlag monstersSpawningFlag() {
+        return monstersSpawning;
+    }
+
+    public StateFlag teleportOwnersFlag() {
+        return teleportOwners;
+    }
+
+    /** Разрешён ли телепорт рядовым владельцам на этом регионе (флаг teleport-owners = allow). */
+    public boolean teleportOwnersAllowed(ProtectedRegion region) {
+        if (region == null || teleportOwners == null) {
+            return false;
+        }
+        try {
+            return region.getFlag(teleportOwners) == StateFlag.State.ALLOW;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /** Нормализованный тип подсветки региона из флага (particles|blocks|territory; "" если не задан). */
@@ -403,6 +537,23 @@ public class Wg {
             // Страховка: если WorldGuard ужесточит правила ID/длины.
             throw new RegionException("create.invalid-id", "charset", REGION_ID.pattern());
         }
+        // КРИТИЧНО: нельзя создавать регион поверх любого другого региона.
+        // Исключение — только админ (qqregions.admin / op). Проверяем ДО
+        // добавления в менеджер, чтобы никакой обход не прошёл.
+        if (owner == null || !owner.hasPermission("qqregions.admin")) {
+            for (ProtectedRegion other : rm.getRegions().values()) {
+                if (other == null || other.getId().equals(region.getId())) {
+                    continue;
+                }
+                // __global__ и прочие не-кубоиды не блокируют создание обычного региона
+                if (!(other instanceof ProtectedCuboidRegion) && !(other instanceof ProtectedPolygonalRegion)) {
+                    continue;
+                }
+                if (!region.getIntersectingRegions(List.of(other)).isEmpty()) {
+                    throw new RegionException("create.conflict", "region", other.getId());
+                }
+            }
+        }
         region.getOwners().addPlayer(owner.getUniqueId());
         rm.addRegion(region);
         // Автофлаги из конфига region-flags-on-create: ставятся до первого
@@ -421,33 +572,68 @@ public class Wg {
     /** Автофлаги при создании региона из конфига region-flags-on-create:
      *  каждая строка — <флаг>:<значение>[:<группа>]. Группы: all (все),
      *  members (участники и владельцы), owners, nonmembers, nonowners.
-     *  Неизвестные флаги и не State/Boolean значения пропускаются. */
+     *  Неизвестные флаги и не State/Boolean значения пропускаются.
+     *
+     *  08.12: раньше предупреждения о пропущенных флагах были видны ТОЛЬКО
+     *  при debug: true в конфиге — на живом сервере (debug off) причина,
+     *  по которой, например, monsters-spawning не применялся к новому
+     *  региону, оставалась незаметной в логе. Теперь пропуски и ошибки
+     *  ВСЕГДА пишутся в лог (warning), плюс итоговая строка про то, сколько
+     *  автофлагов реально применилось — чтобы по логу сразу было видно,
+     *  сработал ли этот блок вообще для данного /region create. */
     private void applyCreateFlags(ProtectedRegion region) {
-        for (String spec : plugin.config().regionFlagsOnCreateList()) {
+        List<String> specs = plugin.config().regionFlagsOnCreateList();
+        if (specs.isEmpty()) {
+            return;
+        }
+        int applied = 0;
+        int total = 0;
+        for (String spec : specs) {
             if (spec == null || spec.trim().isEmpty()) {
                 continue;
             }
+            total++;
             String[] parts = spec.split(":", 3);
             if (parts.length < 2) {
+                plugin.getLogger().warning("region-flags-on-create: строка «" + spec
+                        + "» не содержит значения (ожидается <флаг>:<значение>[:<группа>]) — пропущена.");
                 continue;
             }
             String flagName = parts[0].trim();
             Flag<?> f = flag(flagName);
             if (f == null) {
-                if (plugin.config().debug()) {
-                    plugin.getLogger().warning("region-flags-on-create: флаг «" + flagName + "» не зарегистрирован — пропущен.");
-                }
+                plugin.getLogger().warning("region-flags-on-create: флаг «" + flagName
+                        + "» не зарегистрирован в WorldGuard — пропущен для региона «"
+                        + region.getId() + "». Проверьте точное имя флага (регистр и дефисы)"
+                        + " и что плагин, его регистрирующий, загружен ДО QQRegions.");
                 continue;
             }
             if (!(f instanceof StateFlag) && !(f instanceof BooleanFlag)) {
-                if (plugin.config().debug()) {
-                    plugin.getLogger().warning("region-flags-on-create: флаг «" + flagName + "» не State/Boolean — пропущен.");
-                }
+                plugin.getLogger().warning("region-flags-on-create: флаг «" + flagName
+                        + "» не StateFlag/BooleanFlag (" + f.getClass().getSimpleName()
+                        + ") — автофлаги поддерживают только allow/deny/true/false, пропущен.");
                 continue;
             }
             String group = parts.length >= 3 && !parts[2].trim().isEmpty() ? parts[2].trim() : "all";
-            setFlagInternal(region, f, parts[1].trim(), group);
+            boolean ok;
+            try {
+                ok = setFlagInternal(region, f, parts[1].trim(), group);
+            } catch (Throwable t) {
+                ok = false;
+                plugin.getLogger().warning("region-flags-on-create: ошибка при установке флага «"
+                        + flagName + "» на регион «" + region.getId() + "»: " + t);
+            }
+            if (ok) {
+                applied++;
+            } else {
+                plugin.getLogger().warning("region-flags-on-create: НЕ удалось установить флаг «"
+                        + flagName + "»=" + parts[1].trim() + " на регион «" + region.getId()
+                        + "» (setFlag вернул false — возможно, неверное значение или группа «"
+                        + group + "»).");
+            }
         }
+        plugin.getLogger().info("region-flags-on-create: регион «" + region.getId() + "» — применено "
+                + applied + "/" + total + " автофлагов.");
     }
 
     public void delete(World world, String name) throws RegionException {
@@ -473,6 +659,7 @@ public class Wg {
     }
 
     public void removePlayer(World world, ProtectedRegion region, UUID uuid, boolean owner) {
+        rememberExpelled(region, uuid, null);
         if (owner) {
             region.getOwners().removePlayer(uuid);
         } else {
@@ -494,11 +681,43 @@ public class Wg {
         } catch (IllegalArgumentException ignored) {
         }
         if (uuid != null) {
+            rememberExpelled(region, uuid, null);
             set.removePlayer(uuid);
         } else {
+            rememberExpelled(region, null, v);
             set.removePlayer(v);
         }
         saveQuiet(world, region);
+    }
+
+    /** Запомнить, кого последним исключили из региона (для плейсхолдера). */
+    private void rememberExpelled(ProtectedRegion region, UUID uuid, String name) {
+        if (region == null) {
+            return;
+        }
+        String n = name;
+        if (n == null && uuid != null) {
+            try {
+                org.bukkit.OfflinePlayer op = Bukkit.getOfflinePlayer(uuid);
+                n = op.getName();
+                if (n == null) {
+                    n = uuid.toString().substring(0, 8);
+                }
+            } catch (Throwable ignored) {
+                n = uuid.toString().substring(0, 8);
+            }
+        }
+        if (n != null && !n.isEmpty()) {
+            lastExpelled.put(region.getId(), n);
+        }
+    }
+
+    /** Имя последнего исключённого игрока региона ("" если никого не исключали). */
+    public String lastExpelled(ProtectedRegion region) {
+        if (region == null) {
+            return "";
+        }
+        return lastExpelled.getOrDefault(region.getId(), "");
     }
 
     /** Добавить участника по нику (резолвит UUID через сервер, иначе — имя). */
@@ -570,7 +789,7 @@ public class Wg {
             }
             RegionGroup g = region.getFlag(groupFlag);
             if (g == null || g == RegionGroup.NONE) {
-                return "all";
+                return defaultGroup(flag);
             }
             switch (g) {
                 case MEMBERS:
@@ -582,10 +801,56 @@ public class Wg {
                 case NON_OWNERS:
                     return "nonowners";
                 default:
-                    return g.name().toLowerCase(java.util.Locale.ROOT);
+                    return groupName(g);
             }
         } catch (Throwable t) {
             return "all";
+        }
+    }
+
+    /**
+     * Дефолтная группа флага: у большинства флагов это ALL, но у entry/exit
+     * дефолт NON_MEMBERS, у spawn — MEMBERS. Именно её WorldGuard подставляет,
+     * когда группа не задана явно (и не пишет её в регион).
+     */
+    public String defaultGroup(Flag<?> flag) {
+        try {
+            RegionGroupFlag gf = flag == null ? null : flag.getRegionGroupFlag();
+            if (gf == null) {
+                return "all";
+            }
+            RegionGroup def = gf.getDefault();
+            return def == null ? "all" : groupName(def);
+        } catch (Throwable t) {
+            return "all";
+        }
+    }
+
+    /** Поддерживает ли флаг группу (region group). */
+    public boolean supportsGroup(Flag<?> flag) {
+        try {
+            return flag != null && flag.getRegionGroupFlag() != null;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** RegionGroup -> наше имя группы. */
+    private static String groupName(RegionGroup g) {
+        if (g == null) {
+            return "all";
+        }
+        switch (g) {
+            case MEMBERS:
+                return "members";
+            case OWNERS:
+                return "owners";
+            case NON_MEMBERS:
+                return "nonmembers";
+            case NON_OWNERS:
+                return "nonowners";
+            default:
+                return "all";
         }
     }
 
@@ -676,16 +941,33 @@ public class Wg {
         }
         try {
             if (group != null && !group.isEmpty()) {
-                RegionGroup rg = parseGroup(group);
-                RegionGroupFlag groupFlag = flag.getRegionGroupFlag();
-                if (rg != null && groupFlag != null) {
-                    region.setFlag((Flag) groupFlag, rg);
-                }
+                applyGroup(region, flag, group);
             }
             region.setFlag((Flag) flag, parsed);
             return true;
         } catch (Throwable t) {
             return false;
+        }
+    }
+
+    /**
+     * Записать группу флага ТАК ЖЕ, как это делает WorldGuard:
+     *  - если группа == дефолтная группа флага — флаг группы УДАЛЯЕТСЯ
+     *    (в регионе не остаётся записи «xxx-group»);
+     *  - иначе группа записывается явно.
+     * Проверено по байткоду WorldGuard 7.0.x (RegionCommands.flag).
+     */
+    private void applyGroup(ProtectedRegion region, Flag<?> flag, String group) {
+        RegionGroup rg = parseGroup(group);
+        RegionGroupFlag groupFlag = flag.getRegionGroupFlag();
+        if (rg == null || groupFlag == null) {
+            return;
+        }
+        RegionGroup def = groupFlag.getDefault();
+        if (def != null && rg == def) {
+            region.setFlag((Flag) groupFlag, null);
+        } else {
+            region.setFlag((Flag) groupFlag, rg);
         }
     }
 
@@ -743,13 +1025,11 @@ public class Wg {
         if (region == null || world == null || flag == null) {
             return false;
         }
-        RegionGroup rg = parseGroup(group);
-        RegionGroupFlag groupFlag = flag.getRegionGroupFlag();
-        if (rg == null || groupFlag == null) {
+        if (parseGroup(group) == null || flag.getRegionGroupFlag() == null) {
             return false;
         }
         try {
-            region.setFlag((Flag) groupFlag, rg);
+            applyGroup(region, flag, group);
             RegionManager rm = manager(world);
             if (rm != null) {
                 rm.save();
@@ -757,6 +1037,65 @@ public class Wg {
             return true;
         } catch (Throwable t) {
             return false;
+        }
+    }
+
+    /**
+     * Установить значение флага, которое вводит игрок (строковые, наборные,
+     * числовые и прочие «вводимые» флаги: allowed-cmds, deny-message,
+     * spawn и т.п.). Разбор значения делает САМ WorldGuard
+     * (Flag.parseInput) — так же, как команда /rg flag.
+     *
+     * @param input текст от игрока (для наборных флагов — через запятую).
+     * @return true, если значение принято.
+     */
+    public boolean setFlagInput(World world, ProtectedRegion region, Flag<?> flag,
+                                String input, org.bukkit.entity.Player player) {
+        if (world == null || region == null || flag == null) {
+            return false;
+        }
+        try {
+            com.sk89q.worldedit.extension.platform.Actor actor = player == null
+                    ? null : com.sk89q.worldedit.bukkit.BukkitAdapter.adapt(player);
+            com.sk89q.worldguard.protection.flags.FlagContext fc =
+                    com.sk89q.worldguard.protection.flags.FlagContext.create()
+                            .setSender(actor)
+                            .setInput(input == null ? "" : input)
+                            .setObject("region", region)
+                            .build();
+            Object parsed = flag.parseInput(fc);
+            region.setFlag((Flag) flag, parsed);
+            RegionManager rm = manager(world);
+            if (rm != null) {
+                rm.save();
+            }
+            return true;
+        } catch (Throwable t) {
+            plugin.dbg("WG flag input failed for " + flag.getName() + ": " + t);
+            return false;
+        }
+    }
+
+    /** Человекочитаемое значение флага для меню (наборы — через запятую). */
+    public String flagValueText(ProtectedRegion region, Flag<?> flag) {
+        if (region == null || flag == null) {
+            return "";
+        }
+        try {
+            Object v = region.getFlag(flag);
+            if (v == null) {
+                return "";
+            }
+            if (v instanceof java.util.Collection<?> c) {
+                List<String> parts = new ArrayList<>();
+                for (Object o : c) {
+                    parts.add(String.valueOf(o));
+                }
+                return String.join(", ", parts);
+            }
+            return String.valueOf(v);
+        } catch (Throwable t) {
+            return "";
         }
     }
 

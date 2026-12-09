@@ -1,6 +1,7 @@
 package dev.qqregions.gui;
 
 import com.sk89q.worldguard.protection.regions.ProtectedRegion;
+import com.sk89q.worldguard.protection.flags.BooleanFlag;
 import com.sk89q.worldguard.protection.flags.Flag;
 import com.sk89q.worldguard.protection.flags.StateFlag;
 import dev.qqregions.QQRegions;
@@ -17,6 +18,7 @@ import org.bukkit.inventory.Inventory;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -57,6 +59,10 @@ public class Menu {
     private final List<Integer> extraSlots = new ArrayList<>();
     private MenuItem navPrev;
     private MenuItem navNext;
+    /** Кнопка поиска в навигации (navigation.search) — например «Поиск флагов». */
+    private MenuItem navSearch;
+    /** Кнопка сортировки в навигации (navigation.sort). */
+    private MenuItem navSort;
     /** Свои команды, по которым открывается это меню (как в DeluxeMenus). */
     private List<String> openCommands = new ArrayList<>();
 
@@ -164,6 +170,16 @@ public class Menu {
         return navNext;
     }
 
+    /** Кнопка поиска в навигации (null = не задана). */
+    public MenuItem navSearch() {
+        return navSearch;
+    }
+
+    /** Кнопка сортировки в навигации (null = не задана). */
+    public MenuItem navSort() {
+        return navSort;
+    }
+
     /** Размер пула слотов под динамические кнопки (страница). */
     public int pageSize() {
         if (!dynamicEnabled()) {
@@ -183,6 +199,14 @@ public class Menu {
     public void setNav(MenuItem prev, MenuItem next) {
         this.navPrev = prev;
         this.navNext = next;
+    }
+
+    /** Навигация: стрелки + кнопки поиска/сортировки. */
+    public void setNav(MenuItem prev, MenuItem next, MenuItem search, MenuItem sort) {
+        this.navPrev = prev;
+        this.navNext = next;
+        this.navSearch = search;
+        this.navSort = sort;
     }
 
     /** Итоговый заголовок окна (после {page}/{pages} и остальных подстановок).
@@ -285,6 +309,10 @@ public class Menu {
                 continue;
             }
             boolean state = flag instanceof StateFlag;
+            // Флаги с ВВОДОМ значения (строковые, наборные, числовые,
+            // локация и т.п.): allow/deny у них бессмысленны — значение
+            // вводит игрок в чат (как в /rg flag <флаг> <значение>).
+            boolean input = !state && !(flag instanceof BooleanFlag);
 
             String currentGroup = (world != null && region != null)
                     ? plugin.wg().flagGroup(world, region, flag)
@@ -293,10 +321,13 @@ public class Menu {
             String value = (world != null && region != null)
                     ? plugin.wg().flagValueFor(world, region, flag, group)
                     : "";
+            if (input && world != null && region != null) {
+                value = plugin.wg().flagValueText(region, flag);
+            }
             String groupLabel = plugin.replace().resolve("flag-groups", group);
             String valueLabel = value.isEmpty()
                     ? plugin.lang().get("menu.value-not-set")
-                    : plugin.replace().resolve("flag-values", value);
+                    : (input ? value : plugin.replace().resolve("flag-values", value));
             String groupsList = groupsList(plugin, tpl, group);
             String flagName = plugin.replace().flagName(id);
 
@@ -339,10 +370,68 @@ public class Menu {
 
             String mat = tpl.materials.getOrDefault(id, tpl.material);
             List<String> states = state ? tpl.states : tpl.customStates;
+            if (input) {
+                // Команда кнопки — ввод значения в чат (а не цикл allow/deny).
+                commands = List.of("@flag-input:" + id);
+                states = List.of();
+                if (lore == null) {
+                    lore = new ArrayList<>();
+                }
+                lore.add(plugin.lang().get("menu.lore-flag-input"));
+                if (!plugin.wg().supportsGroup(flag)) {
+                    lore.add(plugin.lang().get("menu.lore-flag-nogroup"));
+                }
+            }
             out.add(new MenuItem(mat, 1, null, name, lore, commands, "",
                     id, group, states, state));
         }
+        sortFlags(plugin, out, ctx.getOrDefault("_flagsort", "en"));
         return out;
+    }
+
+    /** Сортировка списка флагов (публичный вход для магазина флагов). */
+    public static void sortFlagItems(QQRegions plugin, List<MenuItem> items, String mode) {
+        sortFlags(plugin, items, mode);
+    }
+
+    /** Коллатор для русской сортировки (А-Я). */
+    private static final java.text.Collator RU_COLLATOR =
+            java.text.Collator.getInstance(java.util.Locale.forLanguageTag("ru"));
+
+    /**
+     * Сортировка списка флагов: en (A-Z по английскому id), ru (А-Я по
+     * переводу из replace.yml), en-desc (Z-A), ru-desc (Я-А).
+     */
+    private static void sortFlags(QQRegions plugin, List<MenuItem> items, String mode) {
+        if (items == null || items.size() < 2 || mode == null) {
+            return;
+        }
+        String m = mode.trim().toLowerCase(Locale.ROOT);
+        boolean desc = m.endsWith("-desc");
+        boolean ru = m.startsWith("ru");
+        Comparator<MenuItem> cmp = (a, b) -> {
+            String ka = flagSortKey(plugin, a, ru);
+            String kb = flagSortKey(plugin, b, ru);
+            int c = ru ? RU_COLLATOR.compare(ka, kb) : ka.compareToIgnoreCase(kb);
+            return desc ? -c : c;
+        };
+        try {
+            items.sort(cmp);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Ключ сортировки флага: перевод (без цветов) для ru, id для en. */
+    private static String flagSortKey(QQRegions plugin, MenuItem item, boolean ru) {
+        String id = item.flag() == null ? "" : item.flag();
+        if (!ru) {
+            return id;
+        }
+        String name = plugin.replace().flagName(id);
+        if (name == null || name.isEmpty()) {
+            return id;
+        }
+        return Msg.toLegacy(Msg.color(name));
     }
 
     /** Кнопки «Моих флагов»: только купленные игроком флаги (секция purchased-flags). */
@@ -470,6 +559,14 @@ public class Menu {
         if (navNext != null && maxPages > 1 && page < maxPages - 1) {
             putNav(inv, size, navNext, 53, plugin, player, ctx, slotMap);
         }
+        // Поиск и сортировка (navigation.search / navigation.sort) — рисуются
+        // всегда (в отличие от стрелок, которые зависят от страницы).
+        if (navSearch != null) {
+            putNav(inv, size, navSearch, 4, plugin, player, ctx, slotMap);
+        }
+        if (navSort != null) {
+            putNav(inv, size, navSort, 5, plugin, player, ctx, slotMap);
+        }
 
         if (fill != null) {
             for (int i = 0; i < size; i++) {
@@ -591,7 +688,11 @@ public class Menu {
         if (nav != null) {
             MenuItem prev = parseNav(nav, "prev", "@page:prev", null);
             MenuItem next = parseNav(nav, "next", "@page:next", null);
-            menu.setNav(prev, next);
+            // Поиск/сортировка: команды берутся из YAML (commands), иначе —
+            // дефолтные псевдокоманды @flag-search / @flag-sort.
+            MenuItem search = parseNav(nav, "search", "@flag-search", null);
+            MenuItem sort = parseNav(nav, "sort", "@flag-sort", null);
+            menu.setNav(prev, next, search, sort);
         }
 
         // Команды-открыватели меню (как в DeluxeMenus):
@@ -619,13 +720,18 @@ public class Menu {
             slot = b.getInt("slot");
         }
         List<String> lore = b.getStringList("lore");
+        // Команды можно задать в YAML (commands) — иначе дефолтная псевдокоманда.
+        List<String> commands = b.getStringList("commands");
+        if (commands == null || commands.isEmpty()) {
+            commands = List.of(action);
+        }
         return new MenuItem(
                 b.getString("material", "ARROW"),
                 b.getInt("amount", 1),
                 slot,
                 b.getString("name", " "),
                 lore.isEmpty() ? null : lore,
-                List.of(action),
+                commands,
                 b.getString("permission", ""));
     }
 

@@ -23,8 +23,8 @@ import java.util.Map;
 public class RegionCommand {
 
     private static final List<String> SUBCOMMANDS = List.of(
-            "select", "create", "delete", "info", "list", "add", "remove", "flags", "reload", "help",
-            "visible", "view", "raid", "sell", "rent", "buy", "tenant", "market");
+            "select", "create", "delete", "info", "list", "add", "remove", "edit", "usereditor", "flags", "reload", "help",
+            "visible", "view", "raid", "sell", "rent", "buy", "tenant", "market", "gps");
 
     private final QQRegions plugin;
     private final SelectCommand selectCommand;
@@ -61,6 +61,9 @@ public class RegionCommand {
             case "create":
                 doCreate(sender, label, args);
                 return true;
+            case "gps":
+                doGps(sender, label, args);
+                return true;
             case "delete":
                 doDelete(sender, args);
                 return true;
@@ -75,6 +78,12 @@ public class RegionCommand {
                 return true;
             case "remove":
                 doAddOrRemove(sender, args, false);
+                return true;
+            case "edit":
+            case "usereditor":
+            case "ue":
+            case "autoadd":
+                doUserEditor(sender, args);
                 return true;
             case "flags":
                 doFlags(sender, args);
@@ -94,6 +103,11 @@ public class RegionCommand {
             case "tenant":
             case "market":
                 doMarket(sender, label, args);
+                return true;
+            case "open":
+                // Служебная, НЕ рекламируемая команда: /rg open <shop|market> [игрок] -s.
+                // Намеренно НЕ в SUBCOMMANDS/help/tab-complete — см. doOpenSilent().
+                doOpenSilent(sender, args);
                 return true;
             default:
                 lang(sender, "general.unknown-subcommand", "alias", label);
@@ -368,6 +382,287 @@ public class RegionCommand {
         }
     }
 
+    // ---------- GPS ----------
+    /**
+     * /region gps <территория> [игрок] [время] [-s]
+     * /region gps <x> <y> <z> [мир] [игрок] [время] [-s]
+     * /region gps off [игрок]
+     *   - право qqregions.gps - свой GPS (по умолчанию у всех);
+     *   - вариант с игроком требует qqregions.gps.other (или qqregions.admin);
+     *   - время: 30s, 5m, 2h, 1d, 1w (можно сочетать: 1h30m); без него берётся
+     *     gps.default-duration из config.yml;
+     *   - -s — тихий режим (без сообщений в чат) - для скриптов;
+     *   - GPS ведёт к ближайшей точке границы территории (или к указанной точке)
+     *     и считается завершённым в gps.arrive-radius блоках от неё (по умолчанию 16).
+     * Консоль может выполнять только вариант с игроком.
+     */
+    private void doGps(CommandSender sender, String label, String[] args) {
+        if (!plugin.config().gps().enabled) {
+            lang(sender, "menu.gps-disabled");
+            return;
+        }
+        Player self = sender instanceof Player ? (Player) sender : null;
+        if (self != null) {
+            if (!adminPerm(self, "qqregions.gps")) {
+                lang(self, "general.no-permission");
+                return;
+            }
+            if (worldDisabled(self)) {
+                return;
+            }
+        }
+        // Токены без флага -s
+        boolean silent = false;
+        List<String> toks = new ArrayList<>();
+        int rgb = -1;
+        String msg = null;
+        for (int i = 1; i < args.length; i++) {
+            String ai = args[i];
+            String low = ai.toLowerCase(Locale.ROOT);
+            if (low.equals("-s") || low.equals("--silent")) {
+                silent = true;
+            } else if (low.startsWith("-c:") || low.startsWith("-color:")) {
+                String cv = ai.substring(ai.indexOf(':') + 1);
+                rgb = dev.qqregions.config.Config.GpsOptions.parseRgb(cv);
+                if (rgb < 0) {
+                    lang(sender, "menu.gps-bad-color", "color", cv);
+                    return;
+                }
+            } else if (low.equals("-msg")) {
+                msg = "";
+            } else if (low.startsWith("-msg:")) {
+                msg = ai.substring(5).replace('_', ' ');
+            } else {
+                toks.add(args[i]);
+            }
+        }
+        String usage = label + " gps <территория | x y z [мир]> [игрок] [1s|1m|1h|1d|1w] [-c:#RRGGBB|ЦВЕТ] [-msg[:текст]] [-s]"
+                + "  |  " + label + " gps stop [игрок] [-s]";
+        if (toks.isEmpty()) {
+            lang(sender, "general.usage", "usage", usage);
+            return;
+        }
+        boolean stopCmd = toks.get(0).equalsIgnoreCase("off") || toks.get(0).equalsIgnoreCase("stop")
+                || toks.get(0).equalsIgnoreCase("cancel");
+        // Цель: территория или координаты
+        String regionName = null;
+        Double cx = null;
+        Double cy = null;
+        Double cz = null;
+        String worldName = null;
+        int idx = 1;
+        if (!stopCmd) {
+            if (toks.size() >= 3 && isNum(toks.get(0)) && isNum(toks.get(1)) && isNum(toks.get(2))) {
+                cx = coord(toks.get(0));
+                cy = coord(toks.get(1));
+                cz = coord(toks.get(2));
+                idx = 3;
+                if (toks.size() > 3 && sender.getServer().getWorld(toks.get(3)) != null) {
+                    worldName = toks.get(3);
+                    idx = 4;
+                }
+            } else {
+                regionName = toks.get(0);
+            }
+        }
+        // Остальное: [игрок] [время]
+        String playerName = null;
+        long duration = 0L;
+        boolean timeGiven = false;
+        for (int i = idx; i < toks.size(); i++) {
+            String a = toks.get(i);
+            if (!timeGiven && !stopCmd && dev.qqregions.util.Dur.looksLike(a)) {
+                long ms = dev.qqregions.util.Dur.parseMillis(a);
+                if (ms < 0L) {
+                    lang(sender, "menu.gps-bad-time", "time", a);
+                    return;
+                }
+                duration = ms;
+                timeGiven = true;
+                continue;
+            }
+            if (playerName == null) {
+                playerName = a;
+            }
+        }
+        // Кому показываем GPS
+        Player viewer = self;
+        if (playerName != null) {
+            if (self != null && !self.hasPermission("qqregions.admin") && !self.hasPermission("qqregions.gps.other")) {
+                lang(self, "menu.gps-no-permission-other");
+                return;
+            }
+            Player other = sender.getServer().getPlayerExact(playerName);
+            if (other == null) {
+                other = sender.getServer().getPlayer(playerName);
+            }
+            if (other == null) {
+                lang(sender, "general.player-not-found", "player", playerName);
+                return;
+            }
+            viewer = other;
+        } else if (self == null) {
+            lang(sender, "general.usage", "usage", usage);
+            return;
+        }
+        if (stopCmd) {
+            plugin.gps().stop(viewer.getUniqueId());
+            if (!silent) {
+                if (viewer != sender) {
+                    lang(sender, "menu.gps-stopped-other", "player", viewer.getName());
+                }
+                lang(viewer, "menu.gps-stopped");
+            }
+            return;
+        }
+        org.bukkit.World world = viewer.getWorld();
+        String targetName;
+        double x;
+        double y;
+        double z;
+        double minX;
+        double minZ;
+        double maxX;
+        double maxZ;
+        if (regionName != null) {
+            // Территория: в мире получателя GPS, иначе — по всем мирам.
+            String id = regionName.toLowerCase(Locale.ROOT);
+            ProtectedRegion region = plugin.wg().byName(world, id);
+            if (region == null) {
+                for (org.bukkit.World w : sender.getServer().getWorlds()) {
+                    ProtectedRegion r = plugin.wg().byName(w, id);
+                    if (r != null) {
+                        region = r;
+                        world = w;
+                        break;
+                    }
+                }
+            }
+            if (region == null) {
+                lang(sender, "info.none");
+                return;
+            }
+            if (self != null && !self.hasPermission("qqregions.admin")) {
+                boolean anyRegion = self.hasPermission("qqregions.gps.regions");
+                boolean banned = plugin.config().isBannedRegion(region.getId());
+                if (banned || (!anyRegion && plugin.wg().role(region, self) == dev.qqregions.wg.Wg.RegionRole.NONE)) {
+                    lang(self, "menu.gps-not-yours", "region", region.getId());
+                    return;
+                }
+            }
+            if (plugin.wg().gpsBlocked(region)) {
+                lang(sender, "menu.gps-blocked", "region", region.getId());
+                return;
+            }
+            com.sk89q.worldedit.math.BlockVector3 mn = region.getMinimumPoint();
+            com.sk89q.worldedit.math.BlockVector3 mx = region.getMaximumPoint();
+            targetName = region.getId();
+            minX = mn.getBlockX();
+            minZ = mn.getBlockZ();
+            maxX = mx.getBlockX() + 1.0D;
+            maxZ = mx.getBlockZ() + 1.0D;
+            x = (minX + maxX) / 2.0D;
+            y = (mn.getBlockY() + mx.getBlockY()) / 2.0D + 0.5D;
+            z = (minZ + maxZ) / 2.0D;
+        } else {
+            if (worldName != null) {
+                world = sender.getServer().getWorld(worldName);
+            }
+            x = cx;
+            y = cy;
+            z = cz;
+            minX = x;
+            maxX = x;
+            minZ = z;
+            maxZ = z;
+            targetName = fmtCoord(toks.get(0)) + ", " + fmtCoord(toks.get(1)) + ", " + fmtCoord(toks.get(2));
+        }
+        if (!viewer.getWorld().equals(world)) {
+            lang(sender, "menu.gps-other-world", "region", targetName, "world", world.getName());
+            return;
+        }
+        boolean ok = plugin.gps() != null
+                && plugin.gps().start(viewer, viewer, targetName, world, x, y, z, minX, minZ, maxX, maxZ,
+                silent, duration, rgb, msg, regionName != null);
+        if (!ok) {
+            lang(sender, "menu.gps-disabled");
+            return;
+        }
+        if (!silent && viewer != sender) {
+            lang(sender, "menu.gps-started-other", "region", targetName, "player", viewer.getName());
+        }
+    }
+
+    /** Регионы для подсказок gps (без banned-regions; чужие — только с правом). */
+    private List<String> gpsRegionNames(Player p) {
+        boolean any = p.hasPermission("qqregions.admin") || p.hasPermission("qqregions.gps.regions");
+        List<String> out = new ArrayList<>();
+        for (ProtectedRegion r : plugin.wg().all(p.getWorld())) {
+            if (plugin.config().isBannedRegion(r.getId())) {
+                continue;
+            }
+            if (any || plugin.wg().role(r, p) != dev.qqregions.wg.Wg.RegionRole.NONE) {
+                out.add(r.getId());
+            }
+        }
+        return out;
+    }
+
+    private static boolean isNum(String s) {
+        try {
+            Double.parseDouble(s);
+            return !s.isEmpty() && Character.isDigit(s.charAt(s.length() - 1))
+                    || s.endsWith(".");
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /** Целая координата без точки = центр блока (+0.5), как у игрока на блоке. */
+    private static double coord(String s) {
+        double v = Double.parseDouble(s);
+        return s.contains(".") ? v : v + 0.5D;
+    }
+
+    private static String fmtCoord(String s) {
+        double v = Double.parseDouble(s);
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
+    }
+
+    // ---------- usereditor / edit ----------
+    private void doUserEditor(CommandSender sender, String[] args) {
+        if (requirePlayer(sender)) {
+            return;
+        }
+        Player p = (Player) sender;
+        if (!adminPerm(p, "qqregions.manage")) {
+            lang(p, "general.no-permission");
+            return;
+        }
+        if (worldDisabled(p)) {
+            return;
+        }
+        if (args.length < 2) {
+            if (plugin.menus().openPlayerSearch(p)) {
+                return;
+            }
+            lang(p, "general.usage", "usage", plugin.config().commandName() + " edit <ник> [регион]");
+            return;
+        }
+        String target = args[1];
+        if (args.length >= 3) {
+            String regionName = args[2];
+            ProtectedRegion region = resolveRegion(p, regionName);
+            if (region == null) {
+                lang(p, "info.none");
+                return;
+            }
+            plugin.menus().startUserEditor(p, target, p.getWorld(), region);
+            return;
+        }
+        plugin.menus().startUserEditor(p, target);
+    }
+
     private boolean lastOwner(ProtectedRegion region) {
         try {
             return region.getOwners().getUniqueIds().size() <= 1;
@@ -522,6 +817,57 @@ public class RegionCommand {
             lang(p, "raid.ok", "region", region.getId());
         } else {
             lang(p, "raid.fail", "region", region.getId(), "reason", res);
+        }
+    }
+
+    // ---------- /rg open (служебная, не рекламируется) ----------
+
+    /**
+     * /rg open <shop|market> [игрок] -s — открыть меню магазина расширений/флагов
+     * (shop -> blockShopItems, где теперь продаётся и teleport-owners) или меню
+     * рынка (market -> openMarket) указанному игроку, работает и из консоли, и
+     * из игры. БЕЗ игрока — цель это сам отправитель (если это игрок).
+     *
+     * Полностью тихая по задумке: без прав — ничего; без флага {@code -s} —
+     * ничего (флаг обязателен, это не опечатка — защита от случайного запуска);
+     * игрок не найден/офлайн — ничего. НИКАКИХ сообщений ни игроку, ни в
+     * консоль, ни единой строки в лог. Команда намеренно НЕ входит в
+     * SUBCOMMANDS, /rg help и tab-complete — см. комментарий в execute():
+     * предназначена для скрытых кнопок DeluxeMenus (открыть магазин «со
+     * стороны», не через обычный путь), светить её игрокам не нужно — это
+     * будет вызывать у них вопросы.
+     */
+    private void doOpenSilent(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("qqregions.admin")) {
+            return;
+        }
+        if (args.length < 2) {
+            return;
+        }
+        String kind = args[1].toLowerCase(Locale.ROOT);
+        if (!kind.equals("shop") && !kind.equals("market")) {
+            return;
+        }
+        boolean silent = (args.length >= 3 && args[2].equalsIgnoreCase("-s"))
+                || (args.length >= 4 && args[3].equalsIgnoreCase("-s"));
+        if (!silent) {
+            return;
+        }
+        Player target;
+        if (args.length >= 4 && args[3].equalsIgnoreCase("-s")) {
+            target = Bukkit.getPlayerExact(args[2]);
+        } else if (sender instanceof Player p) {
+            target = p;
+        } else {
+            target = null;
+        }
+        if (target == null) {
+            return;
+        }
+        if (kind.equals("shop")) {
+            plugin.menus().openBlockShop(target);
+        } else {
+            plugin.menus().openMarket(target);
         }
     }
 
@@ -934,6 +1280,44 @@ public class RegionCommand {
             case "delete":
             case "flags":
                 return args.length == 2 ? filtered(plugin.wg().ownedNames(p.getWorld(), p), args, 1) : List.of();
+            case "gps": {
+                // gps <регион | x y z [мир] | off> [игрок] [время] [-s]
+                // Регионы: свои (владелец/участник); с qqregions.gps.regions или admin — все,
+                // кроме restrictions.banned-regions.
+                List<String> gpsRegions = gpsRegionNames(p);
+                boolean other = p.hasPermission("qqregions.admin") || p.hasPermission("qqregions.gps.other");
+                if (args.length == 2) {
+                    List<String> opts = new ArrayList<>(gpsRegions);
+                    opts.add("off");
+                    opts.add("stop");
+                    return filtered(opts, args, 1);
+                }
+                boolean coords = isNum(args[1]);
+                if (coords && args.length == 3) {
+                    return filtered(List.of(String.valueOf(p.getLocation().getBlockY())), args, 2);
+                }
+                if (coords && args.length == 4) {
+                    return filtered(List.of(String.valueOf(p.getLocation().getBlockZ())), args, 3);
+                }
+                List<String> opts = new ArrayList<>();
+                if (coords && args.length == 5) {
+                    for (org.bukkit.World w : p.getServer().getWorlds()) {
+                        opts.add(w.getName());
+                    }
+                }
+                if (!args[1].equalsIgnoreCase("off")) {
+                    opts.addAll(List.of("30s", "1m", "5m", "1h", "1d", "1w"));
+                }
+                if (other) {
+                    opts.addAll(players);
+                }
+                opts.add("-s");
+                if (!args[1].equalsIgnoreCase("off") && !args[1].equalsIgnoreCase("stop")
+                        && !args[1].equalsIgnoreCase("cancel")) {
+                    opts.addAll(List.of("-c:#55FF55", "-c:AQUA", "-c:RED", "-msg"));
+                }
+                return filtered(opts, args, args.length - 1);
+            }
             case "info":
             case "raid":
                 return args.length == 2 ? filtered(regions, args, 1) : List.of();
@@ -950,6 +1334,19 @@ public class RegionCommand {
                     return filtered(role ? players : regions, args, 2);
                 }
                 return args.length == 4 ? filtered(regions, args, 3) : List.of();
+            }
+            case "edit":
+            case "usereditor":
+            case "ue":
+            case "autoadd": {
+                if (args.length == 2) {
+                    return filtered(players, args, 1);
+                }
+                if (args.length == 3) {
+                    List<String> regs = p.hasPermission("qqregions.admin") ? plugin.wg().visibleNames(p.getWorld(), p) : plugin.wg().ownedNames(p.getWorld(), p);
+                    return filtered(regs, args, 2);
+                }
+                return List.of();
             }
             case "view": {
                 // view [регион] [particles|blocks|territory]

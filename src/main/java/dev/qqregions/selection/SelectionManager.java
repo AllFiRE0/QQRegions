@@ -84,6 +84,57 @@ public class SelectionManager implements Listener {
 
     public void set(Player player, Selection selection) {
         selections.put(player.getUniqueId(), selection);
+        // Единый источник истины: любое изменение (кнопки, колесо, команды,
+        // импорт) отражается в WE-селекции, чтобы sVis не держал старую область.
+        if (plugin.toolGuard() != null) {
+            plugin.toolGuard().mirrorToWe(player, selection);
+        }
+    }
+
+    /**
+     * Перед сменой режима/командой выделения: если прежние точки дальше
+     * interactive.rebind-radius (по умолчанию 1000 блоков) от игрока или в
+     * другом мире — выделение сбрасывается ПОЛНОСТЬЮ (с подсветкой), иначе
+     * точки остаются и продолжают редактироваться новым режимом.
+     *
+     * @return true — выделение было сброшено.
+     */
+    public boolean dropIfFar(Player player) {
+        Selection sel = selections.get(player.getUniqueId());
+        if (sel == null) {
+            return false;
+        }
+        int radius = plugin.config().rebindRadius();
+        boolean far = !player.getWorld().equals(sel.getWorld());
+        if (!far && radius > 0) {
+            double r2 = (double) radius * radius;
+            org.bukkit.Location l = player.getLocation();
+            for (int i = 1; i <= 2 && !far; i++) {
+                BlockVector3 p = sel.getPos(i);
+                double dx = p.getBlockX() + 0.5 - l.getX();
+                double dy = p.getBlockY() + 0.5 - l.getY();
+                double dz = p.getBlockZ() + 0.5 - l.getZ();
+                far = dx * dx + dy * dy + dz * dz > r2;
+            }
+        }
+        if (far) {
+            plugin.dbg("selection dropped (far/other world): " + player.getName());
+            resetBorders(player);
+            plugin.lang().send(player, "select.dropped-far", "radius", String.valueOf(radius));
+        }
+        return far;
+    }
+
+    /** Полный сброс ВСЕХ границ игрока: выделение, подсветка (сессии и команд), WE. */
+    public void resetBorders(Player player) {
+        reset(player);
+        InteractSession s = sessions.get(player.getUniqueId());
+        if (s != null) {
+            s.dropVisuals();
+        }
+        if (plugin.toolGuard() != null) {
+            plugin.toolGuard().clearWe(player);
+        }
     }
 
     public boolean has(Player player) {

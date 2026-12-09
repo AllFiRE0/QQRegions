@@ -145,6 +145,42 @@ command:
 
 ![Ввод названия региона](docs/screenshots/04.png)
 
+### Выделение через WorldEdit/FAWE (для админов)
+
+Админ с правом `qqregions.admin` (или `qqregions.bypass.external-tools`)
+выделяет область обычным топором WorldEdit/FAWE — и QQRegions подхватывает
+это выделение:
+
+- **точки** — первый клик топором = точка 1, второй = точка 2 (точно так же,
+  как кнопка «Точки» ЛКМ/ПКМ в `/region select`);
+- **подсветка** — контур области и маркеры обеих точек рисуются сразу, как
+  при `/region select pos1|pos2`;
+- **команды** `//pos1`, `//pos2`, `//hpos1`, `//hpos2`, `//chunk`, `//expand`,
+  `//contract`, `//outset`, `//inset`, `//shift` — после каждой из них
+  выделение и подсветка в QQRegions обновляются;
+- **`/region create <название>`** — создаёт регион по выделению из
+  WorldEdit/FAWE, отдельная команда `/wg rg claim` не нужна.
+
+Синхронизация мгновенная: клик топором или команда обрабатываются на
+следующем тике. Дополнительно раз в `compat.worldedit.import-interval-ticks`
+тиков (по умолчанию 20 = секунда) плагин сверяет выделение — на случай, если
+оно изменилось в обход событий.
+
+Обычные игроки (без bypass) командами WE не пользуются: они перехватываются
+и получают подсказку «Попробуйте `/rg select …`».
+
+**Что именно перехватывается** — настраивается в `config.yml`, секция
+`compat.worldedit`:
+
+| Ключ | Что делает |
+|---|---|
+| `override-commands` | `false` — не перехватывать ничего |
+| `command-overrides` | твой список команд (`//wand`, `//w`, `/wand`, …); пиши с любым числом слешей — `//expand`, `/expand` и `expand` равнозначны |
+| `built-in-overrides` | `true` (по умолчанию) — дополнительно перехватывать встроенный список WE/FAWE: `//expand`, `//contract`, `//outset`, `//inset`, `//shift`, `//chunk`, `//pos1`, `//pos2`, `//hpos1`, `//hpos2`, `//sel`, `//deselect`, `//gsel`, `//set`, `//replace`, `//walls`, `//outline`, `//smooth`, `//move`, `//stack`, `//regen`, `//undo`, `//redo`, `//copy`, `//cut`, `//paste`, `//rotate`, `//flip`; `false` — перехватывать **только** свой список |
+
+Админы (`qqregions.admin`, `qqregions.bypass.external-tools`) эти команды
+выполняют как обычно — перехват их не касается.
+
 ### Шаг 3. Флаги и участники
 
 ```text
@@ -219,7 +255,66 @@ command:
 | `/region delete [имя]` | Удалить свой регион (или регион, в котором стоишь) |
 | `/region info [имя]` | Открыть информационное меню региона |
 | `/region flags [имя]` | Открыть меню флагов региона |
+| `/region gps <территория> [игрок] [1s\|1m\|1h\|1d\|1w] [-s]` | GPS до территории (боссбар/компас со стрелкой), с таймером; `-s` — без сообщений в чат |
+| `/region gps <x> <y> <z> [мир] [игрок] [время] [-s]` | GPS до указанных координат |
+| `/region gps off [игрок]` | Выключить GPS |
 | `/region reload` | Перезагрузить все конфиги (+ алиасы, + язык) |
+| `/region open <shop\|market> [игрок] -s` | **Скрытая** админ-команда (см. ниже) |
+
+### 3.1а Скрытая команда `/region open` (для DeluxeMenus и т.п.)
+
+`/region open <shop|market> [игрок] -s` открывает игроку (себе, если ник не
+указан) меню магазина флагов/блоков (`shop`) или меню рынка (`market`) —
+**без единого сообщения** в чат/консоль, что бы ни произошло (успех, игрок
+не в сети, нет прав и т.п.). Флаг `-s` **обязателен** — без него команда
+ничего не делает и ничего не отвечает. Доступна из консоли и из игры,
+требует `qqregions.admin`.
+
+Команда специально **не подсвечивается**: её нет в выводе `/region help`,
+нет в табуляции (`/region <Tab>` её не покажет). Это сделано намеренно —
+команда предназначена только для того, чтобы кнопка в DeluxeMenus (или
+любом другом меню-плагине) могла молча открыть игроку магазин/рынок
+QQRegions, не выдавая самим фактом существования команды, что такая
+кнопка вообще есть. Если хотите дать игрокам доступ к этой кнопке, не
+упоминайте команду напрямую — просто повесьте на кнопку DeluxeMenus
+действие `[console] region open shop %player_name% -s`.
+
+### 3.2а GPS до территории
+
+```text
+/region gps <территория>                 — своя навигация (право qqregions.gps)
+/region gps <территория> 10m             — то же, но GPS выключится сам через 10 минут
+/region gps 100 64 -200 [мир]            — GPS до координат (мир по умолчанию — мир игрока)
+/region gps <территория> <игрок> [1h]    — задать GPS другому игроку (qqregions.gps.other или qqregions.admin)
+/region gps <территория> [игрок] 1h -s   — тихий режим: без сообщений в чат (для скриптов); -s ставится последним
+/region gps off [игрок]                  — выключить GPS (себе / игроку)
+```
+
+Время: `30s`, `5m`, `2h`, `1d`, `1w`, можно сочетать (`1h30m`). Без времени берётся
+`gps.default-duration` из `config.yml`. Консоль может выполнять вариант с ником игрока.
+GPS ведёт к ближайшей точке границы территории (или к указанным координатам) и
+завершается, когда игрок ближе `gps.arrive-radius` (по умолчанию 16 блоков = чанк;
+внутри территории — сразу). Дистанция считается по горизонтали (X/Z), поэтому «прибытие»
+работает и для высоких территорий.
+
+Настройка целиком в `config.yml` → `gps`:
+
+| Ключ | Значение |
+|---|---|
+| `enabled` | включить/выключить GPS |
+| `type` | `BOSSBAR` — боссбар; `COMPASS` — боссбара нет, текст со стрелкой отдаёт `%qqregions_gps%` |
+| `default-duration` | сколько показывать GPS, если время не указано в команде (`30s`/`5m`/`2h`/`1d`/`1w`); `0` = без ограничения |
+| `arrive-radius` / `arrived-hold` | радиус «прибытия» до цели (по умолчанию `16` блоков = чанк; для территории — до её границы) и сколько держать «Вы на месте» до авто-выключения (`4s`) |
+| `block-flag` | флаг региона, запрещающий GPS (`allow` = GPS отключён) — `gps-blocked` |
+| `compass.text` / `compass.arrived-text` | текст для `%qqregions_gps%` (режим COMPASS) |
+| `bossbar.title` / `bossbar.arrived-title` | заголовок боссбара (**полностью настраивается**) |
+| `bossbar.color` / `bossbar.style` | цвет (`PINK`…`WHITE`) и стиль (`SOLID`, `SEGMENTED_10`…) |
+| `bossbar.update-ticks` | как часто обновлять боссбар |
+| `arrows.*` | символы стрелок: `forward`, `forward-right`, `right`, `back-right`, `back`, `back-left`, `left`, `forward-left`, `arrived` (по умолчанию ⬆ ⬈ ⮕ ⬊ ⬇ ⬋ ⬅ ⬉) |
+
+Подстановки в текстах: `{arrow}` `{distance}` `{distance-chunks}` `{chunks}`
+`{blocks}` `{auto}` `{time}` `{region}` `{world}` `{x}` `{y}` `{z}` `{player}`
+`{player_x}` `{player_y}` `{player_z}` `{player_world}`.
 
 ### 3.3 Участники и владельцы
 
@@ -305,6 +400,9 @@ command:
 | `qqregions.bypass.selection-limits` | `op` | Игнор `max-blocks`/`min-blocks` шаблонов |
 | `qqregions.bypass.disabled-worlds` | `op` | Работа в мирах из `disabled-worlds` |
 | `qqregions.bypass.banned-regions` | `op` | Работа с `banned-regions` |
+| `qqregions.region.view` | `op` | Право просмотра регионов (проверяется в `%qqregions_region_viewing%`; узел меняется в `placeholders.viewing-permission`) |
+| `qqregions.gps` | `true` | GPS до территории (`/region gps`) |
+| `qqregions.gps.other` | `op` | GPS другому игроку (`/region gps <регион> <игрок>`) |
 
 `qqregions.admin` включает: `reload`, `create`, `delete`, `select`,
 `info`, `manage`, `flags`, `visible`, `market`, `raid`.
@@ -316,6 +414,12 @@ command:
 Простой вариант — выдать привилегию `qqregions.flags.use.*` (например в
 LuckPerms группе игроков): тогда игрок получит доступ ко всем флагам.
 Legacy-право `qqregions.flags.<флаг>` также принимается (для совместимости).
+
+Пример такого платного флага — **`teleport-owners`** (магазин, §6.6):
+покупка выдаёт право `qqregions.flags.use.teleport-owners` автоматически,
+но сам флаг на регионе остаётся `deny`, пока владелец не включит его
+вручную (allow) в меню флагов (§6.2) — без этого кнопка «Телепорт» в
+info-меню (§6.1) рядовому владельцу телепортировать не даст.
 
 **Группы-шаблоны (`config.yml` → `flag-groups`)** — выдача флагов «пачкой»:
 игроку с правом `qqregions.flags.group.<имя>` автоматически открываются все
@@ -378,7 +482,10 @@ Legacy-право `qqregions.flags.<флаг>` также принимается
 PlaceholderAPI. Отключить полностью можно через `placeholders.enabled`
 в `config.yml`; разделители списков (`owners-separator`,
 `members-separator`, `owned-separator`, `membered-separator`) — там же,
-в секции `placeholders`.
+в секции `placeholders`. Там же: `placeholders.parse-nested` (раскрывать
+вложенные плейсхолдеры PAPI `{...}`/`%...%` внутри аргументов, по умолчанию
+`true`) и `placeholders.viewing-permission` (право для
+`%qqregions_region_viewing%`, по умолчанию `qqregions.region.view`).
 
 **Выделение**
 
@@ -399,6 +506,63 @@ PlaceholderAPI. Отключить полностью можно через `pla
 | `%qqregions_selection_height_bottom%` | блоков до нижней границы |
 | `%qqregions_selection_pos1_x/y/z%` | координаты первой точки (как поставлена) |
 | `%qqregions_selection_pos2_x/y/z%` | координаты второй точки |
+| `%qqregions_selection_size%` | алиас `selection_blocks` — блоков в выделении |
+| `%qqregions_selection_pos1%` / `%qqregions_selection_pos2%` | точка целиком: `100, 64, 200` |
+| `%qqregions_selection_pos1_x,y,z%` | точка в своём формате: запятая |
+| `%qqregions_selection_pos1_x;y;z%` | то же — точка с запятой |
+| `%qqregions_selection_pos1_x.y.z%` | то же — точка |
+| `%qqregions_selection_pos1_x y z%` | то же — пробел |
+| `%qqregions_selection_pos2_x,y,z%` | вторая точка в любом из форматов выше |
+| `%qqregions_selection_pos2_<регион>_x,y,z%` | углы региона: `pos1` — минимальный, `pos2` — максимальный |
+
+**Контекст региона**
+
+Любой «региональный» заполнитель можно перенести на конкретную территорию:
+`%qqregions_region_<контекст>_<поле>%`, где контекст — это
+`мир:территория` (`world:spawn`), просто имя (`spawn` — мир игрока) или
+вложенный плейсхолдер (`{worldguard_region_name}`). Вложенные плейсхолдеры
+раскрываются, если в `config.yml` включён `placeholders.parse-nested`.
+
+| Заполнитель | Значение |
+|---|---|
+| `%qqregions_region_<регион>_flags%` | все флаги региона: `флаг:значение, ...` |
+| `%qqregions_region_<регион>_flag_<номер>%` | N-й флаг по алфавиту: `pvp:deny` |
+| `%qqregions_region_<регион>_flags_<номер>%` | то же (алиас) |
+| `%qqregions_region_<регион>_flag_name_<номер>%` | только имя N-го флага |
+| `%qqregions_region_<регион>_flag_value_<номер>%` | только значение N-го флага |
+| `%qqregions_region_<регион>_flag_count%` | сколько флагов установлено |
+| `%qqregions_region_<регион>_flag_<номер>_r:pvp,build-allow%` | N-й флаг из списка **без** перечисленных (через запятую) |
+| `%qqregions_region_<регион>_flags_r:pvp,build-allow%` | весь список флагов без перечисленных |
+| `%qqregions_region_<регион>_owners%` | владельцы региона |
+| `%qqregions_region_<регион>_owner_<номер>%` | N-й владелец |
+| `%qqregions_region_<регион>_owners_count%` | сколько владельцев |
+| `%qqregions_region_<регион>_members%` | участники региона |
+| `%qqregions_region_<регион>_member_<номер>%` | N-й участник |
+| `%qqregions_region_<регион>_members_count%` | сколько участников |
+| `%qqregions_region_<регион>_size%` | объём региона в блоках |
+| `%qqregions_region_<регион>_role%` | роль игрока в этом регионе: `OWNER`/`MEMBER`/`NONE` |
+| `%qqregions_region_<регион>_owner_is%` | `yes`/`no` — игрок владелец этого региона |
+| `%qqregions_region_<регион>_owner_is_<ник>%` | `yes`/`no` — указанный игрок владелец |
+| `%qqregions_region_<регион>_member_is%` | `yes`/`no` — игрок участник этого региона |
+| `%qqregions_region_<регион>_member_is_<ник>%` | `yes`/`no` — указанный игрок участник |
+| `%qqregions_region_<регион>_has_player%` | `yes`/`no` — игрок стоит внутри региона |
+| `%qqregions_region_<регион>_has_player_<ник>%` | `yes`/`no` — указанный игрок внутри региона |
+| `%qqregions_region_<регион>_role_<ник>%` | роль указанного игрока в регионе |
+| `%qqregions_region_<регион>_players_count%` | сколько игроков онлайн внутри региона |
+| `%qqregions_region_<регион>_players%` | имена игроков онлайн внутри региона |
+| `%qqregions_region_<регион>_expelled%` | кого последним исключили из региона |
+| `%qqregions_region_<регион>_name%` / `_world%` | id и мир региона |
+| `%qqregions_region_<регион>_for_sale%` / `_for_rent%` | `yes`/`no` — продаётся/сдаётся |
+| `%qqregions_region_<регион>_price%` | цена активной оферты |
+
+Примеры для DeluxeMenus/MythicMobs/CMI:
+
+```
+%qqregions_region_{worldguard_region_name}_flags%
+%qqregions_region_spawn_flag_1_r:pvp,build-allow%
+%qqregions_region_world:spawn_has_player_AllF1RE%
+%qqregions_selection_pos2_{region_name}_x,y,z%
+```
 
 **Регионы и экономика**
 
@@ -407,11 +571,22 @@ PlaceholderAPI. Отключить полностью можно через `pla
 | `%qqregions_region_current%` | id региона, в котором стоит игрок |
 | `%qqregions_region_flags%` | установленные флаги региона: `флаг:значение, ...` |
 | `%qqregions_region_flag_<флаг>%` | значение конкретного флага (пусто, если не задан) |
+| `%qqregions_region_flag_<номер>%` | N-й флаг текущего региона: `pvp:deny` |
+| `%qqregions_region_flags_<номер>%` | то же (алиас) |
 | `%qqregions_region_owners%` | имена владельцев текущего региона |
 | `%qqregions_region_members%` | имена участников (без владельцев) текущего региона |
 | `%qqregions_region_owner_is%` | `yes`/`no` — игрок владелец текущего региона |
 | `%qqregions_region_member_is%` | `yes`/`no` — игрок участник (владелец тоже) текущего региона |
 | `%qqregions_region_role%` | роль в текущем регионе: `OWNER` / `MEMBER` / `NONE` |
+| `%qqregions_region_size%` | объём текущего региона в блоках |
+| `%qqregions_region_viewing%` | `yes`/`no` — есть ли у игрока право просмотра (`placeholders.viewing-permission`) |
+| `%qqregions_region_expelled%` | кого последним исключили из текущего региона |
+| `%qqregions_region_players_count%` | сколько игроков онлайн внутри текущего региона |
+| `%qqregions_region_owners_count%` / `%qqregions_region_members_count%` | количество владельцев / участников |
+| `%qqregions_region_owned%` | регионы игрока, где он владелец (алиас `player_owned_regions`) |
+| `%qqregions_region_owned_<номер>%` | N-й такой регион |
+| `%qqregions_region_membed%` / `%qqregions_region_membered%` | регионы, где игрок участник (алиас `player_membered_regions`) |
+| `%qqregions_region_membed_<номер>%` / `%qqregions_region_membered_<номер>%` | N-й такой регион |
 | `%qqregions_region_price_<мир:регион>%` | цена активной оферты (`0`, если нет); только число, без символа валюты |
 | `%qqregions_region_for_sale_<мир:регион>%` | `yes`/`no` — продаётся |
 | `%qqregions_region_for_rent_<мир:регион>%` | `yes`/`no` — сдаётся |
@@ -419,8 +594,10 @@ PlaceholderAPI. Отключить полностью можно через `pla
 | `%qqregions_region_rent_time_<мир:регион>%` | срок аренды региона |
 | `%qqregions_player_owned_regions%` | регионы игрока, где он владелец (админ — все), через запятую |
 | `%qqregions_player_owned_count%` | их количество |
+| `%qqregions_player_owned_regions_<номер>%` | N-й такой регион |
 | `%qqregions_player_membered_regions%` | регионы, где игрок участник (не владелец), через запятую |
 | `%qqregions_player_membered_count%` | их количество |
+| `%qqregions_player_membered_regions_<номер>%` | N-й такой регион |
 | `%qqregions_eco_balance%` | отформатированный баланс — **только число** (без символа валюты) |
 | `%qqregions_eco_balance_symbol%` | символ валюты из `market.economy.symbol` (пусто, если она отключена) |
 | `%qqregions_eco_balance_raw%` | «сырой» баланс |
@@ -490,6 +667,8 @@ WorldGuard, игроки из региона, оферты рынка, поку�
 | `@highlight` | подсветить границы региона |
 | `@flag:<имя>:<allow\|deny\|default>` | переключить флаг (`default` = снять, как `/rg flag -r`) |
 | `@flag-search` / `@market-search` | поиск по флагам / по рынку |
+| `@region-filter` | поиск по названию территории прямо в меню «Территория» (фильтр в списке) |
+| `@mrsort` / `@mrrole` | сортировка / фильтр по роли в меню «Территория» |
 | `@sort` | сменить сортировку рынка |
 | `@add:owner` / `@add:member` | добавить игрока (ввод ника в чат) |
 | `@player-del:<uuid>\|ник>:owner\|member` | удалить игрока |
@@ -517,8 +696,26 @@ WorldGuard, игроки из региона, оферты рынка, поку�
 `commands`/`allow-cmds`/`deny-cmds` товаров магазина (`shop.yml`) и
 рейд-уведомлениям (`config.yml` → `raid.notify.*.commands`).
 
-### 6.1 Меню информации о регионе
+### 6.0а Меню «Территория»
 
+Открывается `/region list` и кнопкой «Территория» в главном меню. Показывает
+территории **текущего мира** игрока (кроме запрещённых из
+`restrictions.banned-regions`), по кнопке на регион, цвет — по роли
+(`region-list.owner-color/member-color/other-color`).
+
+Кнопки верхнего ряда:
+
+- **«Роль»** (`@mrrole`) — все / только владения / только участие;
+- **«Сортировка»** (`@mrsort`) — ближайшие → дальние → **A-Z** → **Z-A** →
+  **А-Я** → **Я-А** → «цифры/символы первыми» → самые большие (по площади);
+- **«Поиск»** (`@region-filter`) — клик и запрос в чат: список фильтруется
+  **по названию** на месте. Ищет по латинице, цифрам и символам (`_ -` и
+  т.п.), регистр не важен, пробел = любое число пробелов. Поиск по
+  кириллице **выключен по умолчанию** (`config.yml` → `search.cyrillic`,
+  потому что имена территорий по `region-name.regex` = `[A-Za-z0-9_-]`).
+  Пустой запрос или `cancel` снимает фильтр.
+
+### 6.1 Меню информации о регионе
 Открывается `/region info`. Слитые инфо-кнопки: **Регион** (мир, тип,
 статус, площадь, объём, приоритет, роль + у владельца/участника лимиты
 игрока `{my-regions}/{max-regions}` и `{max-blocks}`; `∞` при отсутствии
@@ -527,13 +724,26 @@ WorldGuard, игроки из региона, оферты рынка, поку�
 `menus/info.yml` она добавляется при установке, а в кастомизированных
 файлах вставляется автоматически кодом (только если слот 0 свободен).
 У владельца
-ряд кнопок: **Флаги**, **Игроки**, **Телепорт**
-(право `qqregions.admin`), **Подсветка**, **Рынок**, **Удалить**
+ряд кнопок: **Флаги**, **Игроки**, **Телепорт**,
+**Подсветка**, **Рынок**, **Удалить**
 (переход в меню подтверждения), и **Рейд** — только у постороннего
 (`role-required: other`, право `qqregions.raid`), с лором клана
 `{raid-clan}` `{raid-balance}` `{raid-online}/{raid-total}`
 `{raid-in-region}/{raid-needed}`. При `raid.enabled: false` рейд-кнопка
 скрыта полностью.
+
+**Телепорт.** Видна всем владельцам и админам (`qqregions.admin`), но
+рядовому владельцу телепортирует только если на регионе куплен **и**
+вручную включён (allow) платный флаг `teleport-owners` (см. §6.2 и §6.6)
+— иначе игрок получает отказ в actionbar (`lang.menu.teleport-flag-required`).
+Админы телепортируются всегда, независимо от флага. Сам телепорт — не
+мгновенный: при `teleport-delay.enabled: true` (по умолчанию) игрок
+ждёт `teleport-delay.seconds` секунд (по умолчанию 10) с обратным
+отсчётом в actionbar, и это ожидание отменяется при уроне, ударе по
+кому-то, движении, смерти, выходе с сервера или стороннем телепорте —
+каждая причина включается/выключается отдельно в `config.yml` →
+`teleport-delay.cancel.*` (см. §7.1 и §8.2а). Приземление — безопасная
+точка ближе к центру региона (не в воздухе, не в лаве/воде, не в блоке).
 
 ![Меню информации о регионе](docs/screenshots/01.png)
 
@@ -572,6 +782,72 @@ WorldGuard, игроки из региона, оферты рынка, поку�
 (через LuckPerms или игроку по отдельности), legacy `qqregions.flags.<флаг>`
 или группе-шаблону `qqregions.flags.group.<имя>` из `config.yml` →
 `flag-groups`. Админ/оп видят всё. Купленные в магазине флаги видны всегда.
+
+**Поиск и сортировка** (кнопки в верхнем ряду меню флагов):
+
+- **«Поиск флагов»** (книга, слот 4) — клик, затем запрос в чат. Ищет по
+  английскому имени (`pvp`, `teleport-on-exit`) и по русскому переводу из
+  `replace.yml`/`config.yml` (`флаги` → `flags-names`), без учёта регистра;
+  пробел в запросе = любое число пробелов. Пустой запрос или `cancel`
+  снимает фильтр и возвращает меню.
+- **«Сортировка»** (слот 5) — переключает режимы: **A-Z** (по английскому
+  имени) → **А-Я** (по переводу) → **Z-A** → **Я-А**. Текущий режим и
+  список режимов — в подсказке кнопки.
+
+**Флаги со значением (ввод).** Не у всех флагов есть вкл/выкл: у
+строковых, наборных и числовых (`allowed-cmds`, `deny-message`, `spawn` и
+т.п.) значение вводится игроком. У таких флагов **ЛКМ** открывает ввод в
+чат — значение разбирает сам WorldGuard (как `/rg flag <флаг> <значение>`),
+поэтому наборные флаги принимают несколько значений через запятую
+(`/gamemode creative, /time set day`), а неверное значение отклоняется с
+ошибкой. **ПКМ** — как и раньше, меняет группу флага.
+
+**Группы (region groups)** работают ровно как в WorldGuard: группа пишется
+в регион отдельно (`<флаг>-group`), значение — рядом (`<флаг>`); если выбрана
+дефолтная группа флага, запись группы **удаляется** (как делает WG), поэтому
+в `regions.yml` не появляется лишняя строка. У `entry`/`exit` дефолтная
+группа — `nonmembers`, у `spawn` — `members` (это тоже как в WG).
+
+**Дистанция до территории/координат**
+
+| Заполнитель | Значение |
+|---|---|
+| `%qqregions_distance_<территория>_blocks%` | расстояние в блоках (целое) |
+| `%qqregions_distance_<территория>_chunks%` | расстояние в чанках (целое) |
+| `%qqregions_distance_<территория>_auto%` | чанками, если больше 16 блоков, иначе блоками |
+| `%qqregions_distance_<территория>_<игрок>_auto/blocks/chunks%` | то же, но до указанного игрока |
+| `%qqregions_distance_<x,y,z[,мир]>_auto/blocks/chunks%` | расстояние до координат |
+| `%qqregions_nearby_region_count_<радиус>%` | число регионов в радиусе (блоков) |
+
+Внутри можно использовать вложенные плейсхолдеры:
+`%qqregions_distance_{worldguard_region_name}_AllF1RE_auto%`,
+`%qqregions_distance_testregion_{player_name}_blocks%`.
+
+Формат вывода задаётся в самом заполнителе:
+
+| Заполнитель | Результат |
+|---|---|
+| `..._auto` | целое число (блоки/чанки) |
+| `..._auto_##.##` | число по шаблону `DecimalFormat` (например `12.34`) |
+| `..._auto_##.##_&dВы тут` | то же + суффикс |
+| `..._auto_default_&dВы тут` | целое число (или суффикс, если игрок на месте) |
+
+Координаты можно брать из вложенных плейсхолдеров:
+`%qqregions_distance_{player_x},{player_y},{player_z},{player_world}_auto%`
+(свои `{player_x}`/`{player_y}`/`{player_z}`/`{player_world}` поддерживаются
+из коробки, `{player_name}` и `{region_name}` — тоже).
+
+**GPS**
+
+| Заполнитель | Значение |
+|---|---|
+| `%qqregions_gps%` | текст со стрелкой (`compass.text`); пусто, если GPS не активен |
+| `%qqregions_gps_active%` | `yes`/`no` — запущен ли GPS |
+| `%qqregions_gps_time%` | сколько секунд осталось у GPS с таймером (пусто без таймера) |
+| `%qqregions_gps_distance%` | расстояние до цели GPS |
+| `%qqregions_gps_region%` | название цели GPS |
+| `%qqregions_gps_target_x/y/z%` | координаты цели GPS |
+| `%qqregions_gps_target_world%` | мир цели GPS |
 
 ![Меню флагов](docs/screenshots/05.png)
 
@@ -640,6 +916,20 @@ Legacy-право `qqregions.flags.<флаг>` также принимается
 Общий переключатель для флагов — `shop.yml` → `flags.bought-display`
 (HIDE | RED_GLASS).
 
+Среди `custom-items` по умолчанию: флаги-«хаки» (запрет взрыва крипера,
+другие взрывы, TNT, расползание огня, грифинг эндермена, разлив лавы/воды,
+спавн мобов — каждый у себя списывает деньги и, если право уже выдано
+(по рангу LuckPerms), возвращает их через `allow-cmds`, иначе выдаёт
+право через `deny-cmds` — см. §7.2 про эту схему), и **«Телепорт к
+владениям»** (`flag-teleport-owners`, 200 000 монет, `max-purchases: 1`,
+иконка `ENDER_PEARL`, купленное — красное стекло): выдаёт право
+`qqregions.flags.use.teleport-owners`, которое владелец затем САМ
+включает (allow) на своём регионе в меню флагов (§6.2), чтобы кнопка
+«Телепорт» в info-меню (§6.1) заработала и для него, не только для
+админов. У этого товара `max-purchases: 1` сам по себе не даёт списать
+деньги дважды (счётчик покупок проверяется ДО списания), поэтому ему не
+нужна схема charge-then-refund — один безусловный `commands`-блок.
+
 ![Магазин расширений](docs/screenshots/10.png)
 
 ### 6.7 Мои флаги
@@ -670,8 +960,8 @@ Legacy-право `qqregions.flags.<флаг>` также принимается
 | `restrictions` | `disabled-worlds`, `banned-regions` |
 | `region-name` | `regex` валидации и принудительный нижний регистр |
 | `selection-templates` | шаблоны прав выделения (см. раздел 8.1) |
-| `interactive` | интерактивный select: скорость колеса, кнопки (материал + слот в хотбаре), центр-select-слота, запрещённые команды, `sync-worldedit`, view-режим и авто-скрытие |
-| `highlight` | подсветка регионов: тип, `region-hide-seconds` (таймаут авто-исчезновения контура региона, независим от выделений; старые `auto-hide-seconds`/`show-seconds` — fallback), кулдаун, `hide-on-exit`/`show-on-exit`, `auto-show-radius` (свои/чужие — только по флагу `territory-visible`), `territory` (забор + `ignore-blocks`), `particles` |
+| `interactive` | интерактивный select: скорость колеса, кнопки (материал + слот в хотбаре), центр-select-слота, запрещённые команды, `sync-worldedit`, `rebind-radius` (перепривязка точек при смене режима, дальше — полный сброс), view-режим и авто-скрытие |
+| `highlight` | подсветка регионов: тип, `region-hide-seconds` (таймаут авто-исчезновения контура региона, независим от выделений; старые `auto-hide-seconds`/`show-seconds` — fallback), кулдаун, `hide-on-exit`/`show-on-exit`, `auto-show-radius` (свои/чужие — только по флагу `territory-visible`), `territory` (забор + `ignore-blocks` + `fence-support` — блоки-опоры забора, по умолчанию лёд), `particles` |
 | `outline` | общий пунктир контура: `max-gap` (шаг точек любой линии, напр. 5), `max-points`, `rings` (кольца по высоте), `grid` (квадраты на всех 6 гранях — только для регионов; выделение игрока: 12 рёбер по старому виду) |
 | `particles` | частицы выделения |
 | `bossbar` / `select-status` | статус выделения: боссбар/экшнбар, тексты `normal/full/conflict`, доп. инфо (`info.text`) |
@@ -681,7 +971,10 @@ Legacy-право `qqregions.flags.<флаг>` также принимается
 | `flags-names` | пользовательские названия флагов |
 | `flag-groups` | группы-шаблоны прав на флаги: право `qqregions.flags.group.<имя>` открывает сразу весь список флагов (см. раздел 4) |
 | `menu-update` | автообновление меню: `ticks` (глобальный интервал перерисовки открытых меню, по умолчанию 20) и `debounce-after-click` (анти-автокликер, ПО УМОЛЧАНИЮ ВЫКЛ: при true клик по кнопке откладывает перерисовку на `update_interval` меню) |
-| `placeholders` | интеграция PlaceholderAPI: `enabled` (вкл/выкл расширение `%qqregions_*%`), `owners-separator` / `members-separator` / `owned-separator` / `membered-separator` — разделители списков владельцев, участников и регионов игрока |
+| `placeholders` | интеграция PlaceholderAPI: `enabled` (вкл/выкл расширение `%qqregions_*%`), `owners-separator` / `members-separator` / `owned-separator` / `membered-separator` — разделители списков владельцев, участников и регионов игрока, `parse-nested` (раскрывать вложенные `{...}`/`%...%` в аргументах), `viewing-permission` (право для `%qqregions_region_viewing%`) |
+| `compat` | совместимость с WorldEdit/FAWE: `block-worldedit-tools` (обезвреживание инструментов WE для обычных игроков), `command-overrides` (перехватываемые команды WE), `import-selection` / `import-permission` — импорт выделения WE для админов, `import-interval-ticks` (как часто сверять выделение) |
+| `search` | поиск в меню «Территория»: `cyrillic` (искать по кириллице; по умолчанию выключено — имена территорий состоят из латиницы/цифр/символов) |
+| `gps` | GPS до территории: `enabled`, `type` (`BOSSBAR`/`COMPASS`), `block-flag` (флаг региона, запрещающий GPS), тексты компаса и боссбара, цвет/стиль боссбара, символы стрелок |
 | `market` | рынок: `enabled`, `multiowner` (single/split), `commission` (% сервера), `offer-timeout-minutes` (срок приватного предложения) и `offer-timeout-action` (RELIST — выставить публично / CANCEL — снять), экономика (символ/группировка), аренда (`grant`, `charge`, `period-minutes`, `list-duration-minutes`, `auto-rent`), голограмма-вывеска (`market-holo` — ОДНА плавающая голограмма у периметра, «облетает» регион за игроком и всегда смотрит на него) |
 | `raid` | рейды: фазы, чардж, display, notify |
 
@@ -697,14 +990,37 @@ highlight:
       - RED_MUSHROOM
       - TALL_GRASS
       - SHORT_GRASS
-    fence:                   # «забор» (territory.display: BLOCKS)
+    display: BLOCKS          # PARTICLES | BLOCKS | LINE
+    fence:                   # «забор» (display: BLOCKS) и линия (display: LINE)
       material: OAK_PLANKS
       height: 1.0
       width: 0.3
       thickness: 0.3
-      spacing: 1.0
+      step: 1                # 1 = каждый блок границы, 2 = каждый второй...; углы всегда
+      radius-horizontal: 48  # подсвечивается только вокруг игрока (до 128 = 8 чанков)
+      radius-vertical: 32    # и по высоте (до 128)
+      move-recalc-blocks: 6  # пересчёт при смещении игрока на N блоков
+      recalc-seconds: 10     # и не реже раза в N секунд
+      along-offset: 0.0      # 0/0 = столбик ровно на блоке
+      across-offset: 0.0
       offset: 0.0
       glow: true
+      line:                  # display: LINE — линия DUST-частиц по внешней грани
+        density: 2           # частиц на блок
+        size: 0.8            # больше размер = дольше живёт частица = меньше мерцание
+        lift: 0.05
+        inset: 0.1           # сдвиг внутрь региона
+        radius: 24
+        max-particles: 800
+        update-ticks: 5
+        mode: STEADY         # STEADY — ровно, PULSE — плавное угасание/появление
+        pulse-seconds: 3.0
+        glow: { enabled: false, particle: GLOW, every: 3 }
+        auto-seconds: 10     # после входа/выхода из региона
+        force-seconds: 30    # принудительная подсветка (меню, /region visible)
+      owner:    { material: YELLOW_STAINED_GLASS, line-color: '#ffd700' }
+      member:   { material: LIME_STAINED_GLASS,   line-color: '#32cd32' }
+      foreign:  { material: WHITE_STAINED_GLASS,  line-color: '#ffffff' }
 
 outline:                     # общий пунктир (выделение + регионы)
   max-gap: 5                 # шаг точек любой линии (не больше 5 блоков)
@@ -788,6 +1104,37 @@ action-типы (см. таблицу псевдокоманд в §6): `message
 `title!`/`title:…!`, `actionbar!`/`actionbar:N!`, `sound!`, `gSound!`,
 `asConsole!`, `asPlayer!`, `delay:N!`. `{player}` → ник покупателя.
 
+**Почему у «хаков» (creeper-explosion, mob-spawning и т.п.) деньги сперва
+списываются, а потом при необходимости возвращаются через `conditions` +
+`allow-cmds`/`deny-cmds`, а не просто проверяются ДО списания?** Потому
+что право `qqregions.flags.use.<флаг>`, которое эти товары выдают, может
+быть у игрока и НЕ из-за покупки в этом магазине — например, оно идёт в
+комплекте с донат-рангом через LuckPerms, или админ выдал его вручную.
+`max-purchases` считает только покупки В ЭТОМ магазине, поэтому он не
+видит такие «внешние» источники права и не защитил бы от повторного
+списания денег с игрока, который и так уже имеет право через ранг. Схема
+«списать → проверить `%luckperms_check_permission_...%` → если право уже
+было, вернуть деньги через `allow-cmds`» — это обходной путь именно для
+этого случая: условие проверяется уже ПОСЛЕ списания, потому что до
+покупки по-другому узнать «а не выдано ли это право откуда-то ещё» было
+нечем.
+
+Для товаров, которые НИКОГДА не выдаются никаким другим способом, кроме
+как через сам магазин (как новый `teleport-owners`, §6.6), это не нужно:
+`max-purchases: 1` проверяется **до** списания денег (см. `ShopManager`),
+поэтому для них правильный и достаточный способ — простой `commands`-блок
+без `conditions`/`allow-cmds`/`deny-cmds` вообще, без какого-либо риска
+списать дважды. Существующие 8 «хаков» нарочно оставлены как есть (не
+переведены на `max-purchases`), чтобы не менять поведение для игроков,
+которые уже получили эти права через ранги/вручную — если на вашем
+сервере эти конкретные права выдаются ТОЛЬКО через этот магазин, их можно
+безопасно упростить до той же схемы, что и `teleport-owners`.
+
+Отдельно: `conditions` уже поддерживают богатые сравнения заполнителей
+(`%worldguard_region_name%==Spawn`, `%vault_balance%>=1000`,
+`%player_name%!=AllF1RE` и т.п. — через PlaceholderAPI и операторы из
+списка выше), так что сам язык условий расширять не требовалось.
+
 ### 7.3 replace.yml
 
 Замена сырых значений флагов WorldGuard / WGEFP на читаемый текст:
@@ -827,6 +1174,25 @@ flag-values:
 описаниях предметов и в сообщениях. Строки с мини-разметкой парсятся
 MiniMessage (legacy `&`-коды в них переводятся автоматически), битые
 мини-строки не роняют и откатываются на обычный legacy-разбор.
+
+**Все форматы цветов работают одинаково** — в `lang.yml`, в `menus/*.yml`
+(имена/лор кнопок, заголовки окон), в `config.yml` и в текстах GPS/боссбаров:
+
+| Формат | Пример | Работает |
+|---|---|---|
+| Legacy-код | `&f`, `&c`, `&l` | да |
+| Legacy HEX | `&#FFFFFF`, `&x&F&F&F&F&F&F` | да |
+| Голый HEX в тексте | `#FFFFFFТекст` | да |
+| Обёртка CMI | `{#FFFFFF}`, `{#FFFFFF>}` | да |
+| Квадратные | `[#FFFFFF]`, `[#lime]` | да |
+| Угловые | `<#FFFFFF>`, `<#lime>` | да |
+| MiniMessage | `<color:#FFFFFF>`, `<#FFFFFF>` | да |
+| Градиент | `<gradient:#55ffff:#ff55ff>Текст</gradient>` | да |
+| Радуга | `<rainbow>Текст</rainbow>` | да |
+
+Цвета из `config.yml` (например `region-list.owner-color`) понимают те же
+форматы, что и тексты.
+
 Спец-префикс **`actionbar:N!`** в начале перевода отправляет текст в
 экшнбар на N секунд (с обновлением, без префикса плагина):
 
@@ -919,6 +1285,33 @@ guard:
   min-tps: 15.0
   max-ping: 5000
 ```
+
+### 8.2а Задержка телепорта (teleport-delay)
+
+Применяется к кнопке «Телепорт» в info-меню (§6.1) и к любому другому
+отложенному телепорту плагина. Если выключить (`enabled: false`) —
+телепорт мгновенный, как раньше; все настройки ниже тогда не действуют.
+
+```yaml
+teleport-delay:
+  enabled: true
+  seconds: 10                # сколько секунд ждать перед телепортом
+  actionbar: '&eТелепорт через &f{seconds} &eсек...'
+  cancel-message: '&cТелепорт отменён.'
+  cancel:
+    on-damage: true        # получил урон
+    on-deal-damage: true   # сам кого-то ударил
+    on-move: true          # сдвинулся (смена блочных X/Y/Z, поворот камеры не считается)
+    on-quit: true          # вышел с сервера
+    on-death: true         # умер
+    on-teleport: true      # телепортирован чем-то другим (варп, /tp, плагин и т.п.)
+```
+
+Во время отсчёта игрок видит обновляющийся actionbar
+(`{seconds}` — сколько секунд осталось), а при срабатывании любой из
+включённых причин отмены получает `cancel-message` и телепорт не
+происходит. `/region reload` честно отменяет все ожидающие телепорты
+(с сообщением), а не просто обрывает отсчёт молча.
 
 ### 8.3 Рейды (JustTeams)
 
@@ -1073,3 +1466,5 @@ market:
 > то, что двигается — иначе в тексте вики просто скриншот.
 
 ---
+## GPS: LOCATOR
+`gps.type: LOCATOR` показывает цель меткой в локаторе (клиент 1.21.6+, нужен PacketEvents). Настройки: `gps.locator.enabled`, `color` (#RRGGBB или имя), `style` (DEFAULT/BOWTIE). Без LOCATOR PacketEvents не используется.
