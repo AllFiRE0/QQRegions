@@ -32,7 +32,7 @@ general:
 # Шаблоны синтаксиса команд (подставляются в general.usage после имени команды).
 # Защита от чужих инструментов выделения (WorldEdit / WorldGuard).
 compat:
-  command-overridden-suggest: '{qqregions_prefix}&7Команда &c{suggest} переименована в &f{command}'
+  command-overridden-suggest: '{qqregions_prefix}&7Команда &c{command} &7переименована в &f{suggest}'
   tool-unbound: '{qqregions_prefix}&7Вместо деревянного топора, попробуйте &f/{alias} select&7.'
   tool-blocked: '{qqregions_prefix}&7Вместо деревянного топора, попробуйте &f/{alias} select&7.'
   material-blocked: '{qqregions_prefix}&7Попробуйте использовать &f/{alias} select&7.'
@@ -726,7 +726,7 @@ guard:
     Попробуйте позже.'
 
 select-status:
-  command-overridden-suggest: '{qqregions_prefix}&7Команда &c{suggest} переименована в &f{command}'
+  command-overridden-suggest: '{qqregions_prefix}&7Команда &c{command} &7переименована в &f{suggest}'
   # Цвет {value-color} боссбара/статуса, когда выделение упёрлось в лимит.
   value-full: '&8'
   # Слова «да»/«нет» для заполнителей {conflict} и {conflict-regions} в доп. инфе.
