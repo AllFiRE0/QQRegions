@@ -2,7 +2,7 @@
 [![Поддержать на CloudTips](https://shields.io)]([https://cloudtips.ru](https://pay.cloudtips.ru/p/ec3af9ea))
 > ### Язык / Language
 >
-> | [**Русский**](README.md) | [English](README.en.md)
+> | [**Русский**](README.md) | [English](README.en.md) |
 > |:-:|:-:|:-:|:-:|:-:|:-:|
 
 > Мощное управление регионами поверх **WorldGuard** для серверов **Paper / Leaf (api 26.2)**.
