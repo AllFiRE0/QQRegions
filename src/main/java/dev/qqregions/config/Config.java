@@ -111,6 +111,8 @@ public class Config {
     private ParticleOptions particles;
     private BossBarOptions bossbar;
     private HighlightOptions highlight;
+    /** Diorama: показ регионов на карте клиентам с модом Diorama. */
+    private DioramaOptions diorama = new DioramaOptions(null);
     private MarketOptions market;
     private RaidOptions raid;
     /** outline: общий контроль пунктира контура (выделение + подсветка регионов). */
@@ -358,6 +360,7 @@ public class Config {
         particles = new ParticleOptions(cfg.getConfigurationSection("particles"));
         bossbar = new BossBarOptions(cfg.getConfigurationSection("bossbar"));
         highlight = new HighlightOptions(cfg.getConfigurationSection("highlight"));
+        diorama = new DioramaOptions(cfg.getConfigurationSection("diorama"));
         market = new MarketOptions(cfg.getConfigurationSection("market"));
         raid = new RaidOptions(cfg.getConfigurationSection("raid"));
         outline = new OutlineOptions(cfg.getConfigurationSection("outline"));
@@ -774,6 +777,11 @@ public class Config {
         return highlight;
     }
 
+    /** Diorama: показ регионов с флагом territory-visible на карте клиента. */
+    public DioramaOptions diorama() {
+        return diorama;
+    }
+
     /** Общий контроль пунктира контура: выделение и подсветка регионов (outline). */
     public OutlineOptions outline() {
         return outline;
@@ -1135,6 +1143,227 @@ public class Config {
             boolean gridEnabled = g == null || g.getBoolean("enabled", true);
             int gs = g == null ? 25 : g.getInt("step", 25);
             gridStep = gridEnabled ? Math.max(0, gs) : 0;
+        }
+    }
+
+    /**
+     * Diorama: показ регионов на карте клиентам с модом Diorama.
+     * Клиент сам регистрирует канал diorama:share; QQRegions отправляет
+     * только регионы с флагом territory-visible = allow и только тем
+     * игрокам, кому этот флаг разрешён (с учётом region group).
+     */
+    public static class DioramaOptions {
+        public final boolean enabled;
+        public final int refreshSeconds;
+        public final int maxRegions;
+        public final boolean showLabels;
+        public final String labelFormat;
+        /** Пусто — все миры; иначе только перечисленные (имя папки мира). */
+        public final Set<String> worlds;
+        /** Включён ли фильтр имён регионов для оверлеев на карте. */
+        public final boolean regionFilterEnabled;
+        /** "whitelist" — показывать только перечисленные; "blacklist" — скрывать их. */
+        public final String regionFilterType;
+        /** Имена регионов фильтра (в нижнем регистре). */
+        public final Set<String> regionFilter;
+        /** Включён ли фильтр NPC/«фейковых игроков» на карте и радаре Diorama. */
+        public final boolean npcFilterEnabled;
+        /** "whitelist" — показывать только перечисленных; "blacklist" — скрывать их. */
+        public final String npcFilterType;
+        /** Имена NPC для фильтра (в нижнем регистре, без цветовых кодов). */
+        public final Set<String> npcFilterNames;
+        public final DioramaStyle owner;
+        public final DioramaStyle member;
+        public final DioramaStyle foreign;
+
+        /** Регионы, которые по умолчанию НЕ подсвечиваются на карте. */
+        private static final List<String> DEFAULT_REGION_FILTER = List.of(
+                "global", "spawn", "jail", "pvp", "__global__", "pvparena",
+                "arena", "pvp_arena", "new_spawn", "new-spawn", "spawn-pvp",
+                "spawn_pvp", "tntrun", "mine");
+
+        DioramaOptions(ConfigurationSection s) {
+            enabled = s == null || s.getBoolean("enabled", true);
+            refreshSeconds = Math.max(1, Math.min(3600,
+                    s == null ? 3 : s.getInt("refresh-seconds", 3)));
+            maxRegions = Math.max(1, Math.min(256,
+                    s == null ? 256 : s.getInt("max-regions", 256)));
+            showLabels = s == null || s.getBoolean("show-labels", true);
+            String fmt = s == null ? "%region%" : s.getString("label-format", "%region%");
+            labelFormat = fmt == null || fmt.isEmpty() ? "%region%" : fmt;
+            worlds = new HashSet<>(lower(s == null ? List.of() : s.getStringList("worlds")));
+            ConfigurationSection rf = s == null ? null : s.getConfigurationSection("region-filter");
+            regionFilterEnabled = rf == null || rf.getBoolean("enabled", true);
+            String rfType = rf == null ? "blacklist" : rf.getString("type", "blacklist");
+            regionFilterType = "whitelist".equalsIgnoreCase(rfType) ? "whitelist" : "blacklist";
+            List<String> rfList = (rf == null || !rf.contains("regions"))
+                    ? DEFAULT_REGION_FILTER
+                    : rf.getStringList("regions");
+            regionFilter = new HashSet<>(lower(rfList));
+            ConfigurationSection nf = s == null ? null : s.getConfigurationSection("npc-filter");
+            npcFilterEnabled = nf == null || nf.getBoolean("enabled", true);
+            String nfType = nf == null ? "whitelist" : nf.getString("type", "whitelist");
+            npcFilterType = "blacklist".equalsIgnoreCase(nfType) ? "blacklist" : "whitelist";
+            npcFilterNames = new HashSet<>(normalizeNames(
+                    nf == null ? List.of() : nf.getStringList("names")));
+            ConfigurationSection c = s == null ? null : s.getConfigurationSection("colors");
+            owner = new DioramaStyle(c == null ? null : c.getConfigurationSection("owner"),
+                    0x80FF85, 0.20, 0.85, 30);
+            member = new DioramaStyle(c == null ? null : c.getConfigurationSection("member"),
+                    0xCCB666, 0.20, 0.85, 20);
+            foreign = new DioramaStyle(c == null ? null : c.getConfigurationSection("foreign"),
+                    0x808080, 0.15, 0.70, 10);
+        }
+
+        public boolean worldAllowed(String name) {
+            return worlds.isEmpty() || worlds.contains(name.toLowerCase(Locale.ROOT));
+        }
+
+        /**
+         * Разрешён ли регион к показу по фильтру {@code diorama.region-filter}.
+         * Сравнение ID без учёта регистра. При выключенном фильтре — всё можно.
+         */
+        public boolean regionAllowed(String regionId) {
+            if (!regionFilterEnabled || regionId == null) {
+                return true;
+            }
+            boolean listed = regionFilter.contains(regionId.toLowerCase(Locale.ROOT));
+            return "whitelist".equals(regionFilterType) ? listed : !listed;
+        }
+
+        /**
+         * Разрешён ли NPC/«фейковый игрок» к показу на карте и радаре.
+         * Имена сравниваются без учёта регистра и цветовых кодов.
+         * При выключенном фильтре — всё можно.
+         */
+        public boolean npcAllowed(String name) {
+            if (!npcFilterEnabled) {
+                return true;
+            }
+            String n = normalizeName(name);
+            boolean listed = !n.isEmpty() && npcFilterNames.contains(n);
+            return "whitelist".equals(npcFilterType) ? listed : !listed;
+        }
+
+        /** Проверяет несколько вариантов имени NPC (ник, кастомное имя, display name). */
+        public boolean npcAllowed(String... names) {
+            if (!npcFilterEnabled) {
+                return true;
+            }
+            boolean listed = false;
+            if (names != null) {
+                for (String name : names) {
+                    String n = normalizeName(name);
+                    if (!n.isEmpty() && npcFilterNames.contains(n)) {
+                        listed = true;
+                        break;
+                    }
+                }
+            }
+            return "whitelist".equals(npcFilterType) ? listed : !listed;
+        }
+
+        private static List<String> normalizeNames(List<String> in) {
+            List<String> out = new ArrayList<>(in == null ? 0 : in.size());
+            if (in != null) {
+                for (String s : in) {
+                    String n = normalizeName(s);
+                    if (!n.isEmpty()) {
+                        out.add(n);
+                    }
+                }
+            }
+            return out;
+        }
+
+        /** Убирает цветовые коды (§/&) и приводит имя к нижнему регистру. */
+        private static String normalizeName(String s) {
+            if (s == null || s.isEmpty()) {
+                return "";
+            }
+            StringBuilder b = new StringBuilder(s.length());
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c == '\u00A7' || c == '&') {
+                    char next = i + 1 < s.length() ? s.charAt(i + 1) : '\0';
+                    // §x§R§R§G§G§B§B — «hex»-цвет.
+                    if (next == 'x' || next == 'X') {
+                        int j = i + 2;
+                        int pairs = 0;
+                        while (pairs < 6 && j + 1 < s.length()
+                                && (s.charAt(j) == '\u00A7' || s.charAt(j) == '&')
+                                && isHex(s.charAt(j + 1))) {
+                            j += 2;
+                            pairs++;
+                        }
+                        i = j - 1;
+                        continue;
+                    }
+                    // &#RRGGBB.
+                    if (next == '#' && i + 7 < s.length()
+                            && isHex(s.charAt(i + 2)) && isHex(s.charAt(i + 3))
+                            && isHex(s.charAt(i + 4)) && isHex(s.charAt(i + 5))
+                            && isHex(s.charAt(i + 6)) && isHex(s.charAt(i + 7))) {
+                        i += 7;
+                        continue;
+                    }
+                    if (next != '\0' && isFormatCode(next)) {
+                        i++;
+                        continue;
+                    }
+                }
+                b.append(c);
+            }
+            return b.toString().trim().toLowerCase(Locale.ROOT);
+        }
+
+        private static boolean isHex(char c) {
+            return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+        }
+
+        private static boolean isFormatCode(char c) {
+            return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
+                    || (c >= 'k' && c <= 'o') || (c >= 'A' && c <= 'F')
+                    || (c >= 'K' && c <= 'O') || c == 'r' || c == 'R' || c == 'x' || c == 'X';
+        }
+
+        /** Подпись региона для подсказки на полной карте (не длиннее 64 символов). */
+        public String label(World world, String regionId) {
+            if (!showLabels) {
+                return "";
+            }
+            String s = labelFormat
+                    .replace("%region%", regionId == null ? "" : regionId)
+                    .replace("%world%", world == null ? "" : world.getName());
+            return s.length() <= 64 ? s : s.substring(0, 64);
+        }
+    }
+
+    /** Цвета заливки/контура и приоритет для одной роли игрока на карте Diorama. */
+    public static class DioramaStyle {
+        /** ARGB (альфа уже в старшем байте). */
+        public final int fill;
+        public final int outline;
+        public final int priority;
+
+        DioramaStyle(ConfigurationSection s, int defRgb, double defFillAlpha,
+                     double defOutlineAlpha, int defPriority) {
+            int rgb = s == null ? -1 : Colors.parse(s.getString("fill"));
+            if (rgb < 0) {
+                rgb = defRgb;
+            }
+            fill = argb(rgb, s == null ? defFillAlpha : s.getDouble("fill-alpha", defFillAlpha));
+            int orgb = s == null ? -1 : Colors.parse(s.getString("outline"));
+            if (orgb < 0) {
+                orgb = defRgb;
+            }
+            outline = argb(orgb, s == null ? defOutlineAlpha : s.getDouble("outline-alpha", defOutlineAlpha));
+            priority = s == null ? defPriority : s.getInt("priority", defPriority);
+        }
+
+        private static int argb(int rgb, double alpha) {
+            int a = (int) Math.round(Math.max(0.0, Math.min(1.0, alpha)) * 255.0);
+            return (a << 24) | (rgb & 0xFFFFFF);
         }
     }
 

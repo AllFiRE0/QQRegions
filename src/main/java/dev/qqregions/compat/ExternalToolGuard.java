@@ -9,6 +9,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -61,6 +62,13 @@ public final class ExternalToolGuard implements Listener {
     private final Map<UUID, Long> lastNotice = new HashMap<>();
     /** Игроки с уже запланированной синхронизацией выделения WE (защита от дублей). */
     private final java.util.Set<UUID> pendingSync = new java.util.HashSet<>();
+    /**
+     * Игроки, которым на ближайшем тике импорта нужно лишь «запомнить» текущее
+     * выделение WE (вход/респавн/смена мира), а не импортировать его. Иначе
+     * сохранённое FAWE выделение при входе всплывает как новое (боссбар +
+     * подсветка), будто игрок снова что-то выделяет.
+     */
+    private final java.util.Set<UUID> awaitingFirstSync = new java.util.HashSet<>();
 
     public ExternalToolGuard(QQRegions plugin, WeCompat we) {
         this.plugin = plugin;
@@ -345,6 +353,17 @@ public final class ExternalToolGuard implements Listener {
             return;
         }
         for (Player p : plugin.getServer().getOnlinePlayers()) {
+            // Первое наблюдение после входа/респавна/смены мира: только
+            // запоминаем существующее (возможно, сохранённое FAWE) выделение,
+            // не показывая его. Импорт включится со следующего изменения.
+            if (awaitingFirstSync.remove(p.getUniqueId())) {
+                try {
+                    we.prime(p);
+                } catch (Throwable t) {
+                    plugin.dbg("WE prime failed for " + p.getName() + ": " + t);
+                }
+                continue;
+            }
             if (!mayImport(p)) {
                 continue;
             }
@@ -432,16 +451,26 @@ public final class ExternalToolGuard implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
         we.forget(e.getPlayer());
+        // На первом тике импорта не подхватывать сохранённое FAWE выделение.
+        awaitingFirstSync.add(e.getPlayer().getUniqueId());
     }
 
     @EventHandler
     public void onRespawn(PlayerRespawnEvent e) {
         we.forget(e.getPlayer());
+        awaitingFirstSync.add(e.getPlayer().getUniqueId());
+    }
+
+    @EventHandler
+    public void onWorldChange(PlayerChangedWorldEvent e) {
+        we.forget(e.getPlayer());
+        awaitingFirstSync.add(e.getPlayer().getUniqueId());
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         we.forget(e.getPlayer());
+        awaitingFirstSync.remove(e.getPlayer().getUniqueId());
         lastNotice.remove(e.getPlayer().getUniqueId());
     }
 
@@ -450,5 +479,6 @@ public final class ExternalToolGuard implements Listener {
         we.clear();
         lastNotice.clear();
         pendingSync.clear();
+        awaitingFirstSync.clear();
     }
 }

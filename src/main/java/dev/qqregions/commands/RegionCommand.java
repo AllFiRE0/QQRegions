@@ -152,6 +152,7 @@ public class RegionCommand {
             plugin.raid().reload();
             plugin.shop().reload();
             plugin.skulls().reload();
+            plugin.diorama().reload();
             plugin.marketHolos().refresh();
             lang(sender, "general.reloaded");
             lang(sender, "general.reloaded-summary", "aliases", String.join(", ", plugin.config().aliases()));

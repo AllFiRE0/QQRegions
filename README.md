@@ -1468,10 +1468,3 @@ market:
 ---
 ## GPS: LOCATOR
 `gps.type: LOCATOR` показывает цель меткой в локаторе (клиент 1.21.6+, нужен PacketEvents). Настройки: `gps.locator.enabled`, `color` (#RRGGBB или имя), `style` (DEFAULT/BOWTIE). Без LOCATOR PacketEvents не используется.
-
-## 💖 Поддержка проекта
-Поддержать разработку можно через сервис [CloudTips](https://pay.cloudtips.ru/p/ec3af9ea).
-[![Поддержать на CloudTips](https://shields.io)](https://pay.cloudtips.ru/p/ec3af9ea)
-
-
-
