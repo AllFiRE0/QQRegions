@@ -1,3 +1,5 @@
+[![Поддержать на CloudTips](https://shields.io)]([https://cloudtips.ru](https://pay.cloudtips.ru/p/ec3af9ea))
+
 # QQRegions — Вики
 
 > ### Язык / Language
