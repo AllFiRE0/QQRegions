@@ -312,6 +312,22 @@ public final class WeCompat {
         lastImported.remove(player.getUniqueId());
     }
 
+    /**
+     * Запомнить текущее выделение WorldEdit как уже известное, НЕ импортируя
+     * его в QQRegions. Нужно на входе/респавне: FAWE сохраняет выделение между
+     * сессиями и рестартами, и без этого старая область при входе выглядела бы
+     * как новое выделение (подсветка + боссбар «как будто я выделяю область»).
+     * После любого реального изменения WE-выделения импорт снова заработает.
+     */
+    public void prime(Player player) {
+        String sig = signature(player);
+        if (sig == null) {
+            lastImported.remove(player.getUniqueId());
+        } else {
+            lastImported.put(player.getUniqueId(), sig);
+        }
+    }
+
     /** Сбросить кэш (например, при выключении плагина). */
     public void clear() {
         lastImported.clear();

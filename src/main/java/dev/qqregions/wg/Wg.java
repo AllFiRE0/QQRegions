@@ -58,6 +58,9 @@ public class Wg {
     /** Последний исключённый (удалённый) игрок по id региона —
      *  для плейсхолдера %qqregions_region_expelled%. */
     private final java.util.Map<String, String> lastExpelled = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Счётчик изменений регионов (создание/удаление/флаги/участники) для кэшей
+     *  внешних модулей (например, Diorama): не пересчитывать всё зря. */
+    private final java.util.concurrent.atomic.AtomicLong revision = new java.util.concurrent.atomic.AtomicLong();
 
     public Wg(QQRegions plugin) {
         this.plugin = plugin;
@@ -234,6 +237,16 @@ public class Wg {
         return teleportOwners;
     }
 
+    /** Номер версии данных регионов: меняется при любом изменении,
+     *  которое должен увидеть внешний кэш (Diorama и т.п.). */
+    public long revision() {
+        return revision.get();
+    }
+
+    private void touch() {
+        revision.incrementAndGet();
+    }
+
     /** Разрешён ли телепорт рядовым владельцам на этом регионе (флаг teleport-owners = allow). */
     public boolean teleportOwnersAllowed(ProtectedRegion region) {
         if (region == null || teleportOwners == null) {
@@ -310,6 +323,35 @@ public class Wg {
     }
 
     /**
+     * Группа флага territory-visible, если флаг на регионе = allow.
+     * null — регион не подсвечивается (флага нет/deny). Группа NONE
+     * приводится к ALL, как и отсутствие группы.
+     */
+    public RegionGroup territoryVisibleGroup(ProtectedRegion region) {
+        if (region == null) {
+            return null;
+        }
+        StateFlag flag = territoryVisible;
+        if (flag == null) {
+            return null;
+        }
+        try {
+            if (region.getFlag(flag) != StateFlag.State.ALLOW) {
+                return null;
+            }
+            RegionGroup group = null;
+            RegionGroupFlag gf = flag.getRegionGroupFlag();
+            if (gf != null) {
+                group = region.getFlag(gf);
+            }
+            return group == null || group == RegionGroup.ALL || group == RegionGroup.NONE
+                    ? RegionGroup.ALL : group;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
      * Применим ли флаг territory-visible к игроку: значение allow + группа.
      * Учитывается region group флага (all по умолчанию), как /rg flag -g.
      */
@@ -317,23 +359,9 @@ public class Wg {
         if (region == null || player == null) {
             return false;
         }
-        StateFlag flag = territoryVisible;
-        if (flag == null) {
+        RegionGroup group = territoryVisibleGroup(region);
+        if (group == null) {
             return false;
-        }
-        if (region.getFlag(flag) != StateFlag.State.ALLOW) {
-            return false;
-        }
-        RegionGroup group = null;
-        try {
-            RegionGroupFlag gf = flag.getRegionGroupFlag();
-            if (gf != null) {
-                group = region.getFlag(gf);
-            }
-        } catch (Throwable ignored) {
-        }
-        if (group == null || group == RegionGroup.ALL) {
-            return true;
         }
         UUID id = player.getUniqueId();
         boolean owner = contains(region.getOwners(), id);
@@ -567,6 +595,7 @@ public class Wg {
             rm.removeRegion(name, RemovalStrategy.REMOVE_CHILDREN);
             throw new RegionException("create.fail", "error", e.getMessage());
         }
+        touch();
     }
 
     /** Автофлаги при создании региона из конфига region-flags-on-create:
@@ -647,6 +676,7 @@ public class Wg {
         } catch (StorageException e) {
             throw new RegionException("delete.fail", "error", e.getMessage());
         }
+        touch();
     }
 
     public void addPlayer(World world, ProtectedRegion region, UUID uuid, boolean owner) {
@@ -749,6 +779,7 @@ public class Wg {
             rm.save();
         } catch (StorageException ignored) {
         }
+        touch();
     }
 
     /** Все зарегистрированные флаги (WG + WGEFP). */
@@ -913,6 +944,7 @@ public class Wg {
                 return false;
             }
         }
+        touch();
         return true;
     }
 
@@ -991,6 +1023,7 @@ public class Wg {
             if (rm != null) {
                 rm.save();
             }
+            touch();
             return true;
         } catch (Throwable t) {
             return false;
@@ -1011,6 +1044,7 @@ public class Wg {
             if (rm != null) {
                 rm.save();
             }
+            touch();
             return true;
         } catch (Throwable t) {
             return false;
@@ -1034,6 +1068,7 @@ public class Wg {
             if (rm != null) {
                 rm.save();
             }
+            touch();
             return true;
         } catch (Throwable t) {
             return false;
@@ -1069,6 +1104,7 @@ public class Wg {
             if (rm != null) {
                 rm.save();
             }
+            touch();
             return true;
         } catch (Throwable t) {
             plugin.dbg("WG flag input failed for " + flag.getName() + ": " + t);
@@ -1123,6 +1159,7 @@ public class Wg {
             if (rm != null) {
                 rm.save();
             }
+            touch();
             return true;
         } catch (Throwable t) {
             return false;

@@ -16,6 +16,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
 
@@ -532,10 +533,34 @@ public class SelectionManager implements Listener {
 
     // ---------- события ----------
 
+    /**
+     * Вход на сервер: не показывать «зависшее» выделение/статус прошлой сессии.
+     * Обычно всё уже снято в onQuit, но при пропущенном выходе (форс-кик,
+     * падение) карта могла сохранить запись — на входе чистим принудительно.
+     */
+    @EventHandler
+    public void onJoin(PlayerJoinEvent e) {
+        UUID id = e.getPlayer().getUniqueId();
+        selections.remove(id);
+        stopInspect(e.getPlayer());
+        SelectionView v = views.remove(id);
+        if (v != null) {
+            v.cleanup();
+        }
+        CommandHud h = commandHuds.remove(id);
+        if (h != null) {
+            hideHud(h);
+        }
+    }
+
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         UUID id = e.getPlayer().getUniqueId();
         endSession(e.getPlayer());
+        // Выделение не должно переживать выход: иначе при следующем входе
+        // (без рестарта сервера) снова всплывают боссбар и подсветка,
+        // как будто игрок всё ещё что-то выделяет.
+        selections.remove(id);
         stopInspect(e.getPlayer());
         SelectionView v = views.remove(id);
         if (v != null) {

@@ -5174,3 +5174,126 @@ CustomAlias / MyCommands / Condition Events / MythicMobs.
   - Проверено: mvn -o -DskipTests package (JDK 25) — BUILD SUCCESS; shop.yml
     (snakeyaml) — OK; jar 609 966 байт (11:21:31) залит в server_26.3.
 
+[FEATURE 2026-12-09 #21] Diorama: регионы на карте клиентов с модом.
+  - Встроено в QQRegions, без отдельного плагина-моста и без зависимости
+    от DioramaBridge. Работает напрямую по каналу diorama:share
+    (протокол Diorama 0.14+, docs/server-api.md).
+  - Новый модуль dev.qqregions.diorama.DioramaManager:
+      * hello kind 9: version 1, 0 запрашиваемых фич, свежий long instance
+        при каждом старте плагина (клиент забывает старые оверлеи);
+      * overlays kind 10: namespace qqregions, до 256 оверлеев, каждый
+        оверлей — entry (u16 длина + поля), ARGB заливка/контур, ttl 0;
+      * прямоугольники для ProtectedCuboidRegion, полигоны для
+        ProtectedPolygonalRegion (до 256 углов; сложнее — прямоугольник
+        по границам), global/нефизические/забаненные регионы пропускаются;
+      * ID оверлея = мир:ID региона, обрезка до 64 символов с хешем.
+  - Фильтр ровно как /region visible: флаг territory-visible=allow +
+    region group (all/owners/members/nonmembers/nonowners). В Wg добавлен
+    territoryVisibleGroup(region); territoryVisibleAllows использует его же.
+    Цвет по роли игрока: owner / member / foreign (настраивается).
+  - Радар Diorama не трогаем: kind 13 не отправляется, игроки видны как
+    обычно. Без клиентов с Diorama модуль ничего не шлёт (ready пуст).
+  - diorama.enabled: false — канал/слушатели не регистрируются, тик
+    выходит сразу; при выключении через /region reload оверлеи снимаются,
+    канал и слушатели освобождаются. Включение обратно через reload
+    перерегистрирует модуль и рассылает данные уже онлайн-клиентам.
+  - Кэш регионов: Wg.revision() (счётчик изменений создания/удаления/
+    флагов/участников) + пересборка раз в 15 с на случай чужих /rg-команд.
+    Отправка на игрока — не чаще diorama.refresh-seconds (по умолчанию 3).
+    Подпись включает геометрию, поэтому изменение формы/размера региона
+    тоже досылается.
+  - Конфиг (config.yml): diorama.enabled, refresh-seconds, max-regions,
+    show-labels, label-format (%region%/%world%), worlds, colors.
+    {owner,member,foreign}.{fill,fill-alpha,outline,outline-alpha,priority}.
+    Секция добавлена и в resources, и в живой server_26.3 config.yml.
+  - Хуки: QQRegions.onEnable -> diorama.start(), onTick -> diorama.tick(),
+    onDisable -> diorama.stop(), /region reload -> diorama.reload().
+  - Проверено: mvn -o -DskipTests package (JDK 25) — BUILD SUCCESS;
+    resources/config.yml и server_26.3/config.yml (snakeyaml) — OK;
+    jar 627 709 байт (19:48:15) залит в server_26.3 (бэкап старого —
+    QQRegions-1.0.0.jar.bak-diorama).
+  - Дополнение: серверный API уже есть в локальном master Diorama
+    (C:\...\diorama-master), хотя mod_version там ещё 0.13.0. Собран
+    ./gradlew :26.3:build — BUILD SUCCESS, клиент
+    versions/26.3/build/libs/diorama-0.13.0+26.3.jar установлен в
+    Prism-инстанс 2k вместо 0.12.0+26.3 (старый сохранён рядом как
+    diorama-0.12.0+26.3.jar.bak).
+  - Дополнительно зарегистрирован входящий канал diorama:share и
+    добавлен лог ответного hello клиента (kind 9): версия Diorama,
+    версия протокола и список поддерживаемых фич. Это подтверждает в
+    логе сервера, что клиент действительно принял интеграцию.
+  - Финальный jar 628 583 байта (20:10:39) залит в server_26.3.
+    Живой тест: клиент Diorama из master (протокол 0.14).
+
+[FIX 2026-12-09 #22] Diorama: входящий канал + лог версии клиента.
+  - Bukkit.getMessenger().registerIncomingPluginChannel(plugin,
+    "diorama:share", this) в start(), unregisterIncoming — в stop().
+  - onPluginMessageReceived парсит hello клиента: protocol, version,
+    features; пишет INFO «Diorama: клиент <ник> — версия X, протокол 1,
+    принимает: ...». Ошибки парсинга молча игнорируются.
+  - Пересобрано: mvn -o -q -DskipTests package — BUILD SUCCESS;
+    jar 628 583 байта (20:10:39) залит в server_26.3/plugins.
+
+[FIX 2026-12-09 #23] Выделение больше не всплывает при входе/рестарте.
+  - Причина: своё выделение мы зеркалили в WorldEdit/FAWE (mirrorToWe),
+    FAWE сохранял его между сессиями и рестартами, а на входе
+    ExternalToolGuard.onJoin делал we.forget() — и следующий tickImport()
+    принимал сохранённую область за новую. Итог: боссбар «текущ/макс
+    блоков» + подсветка при входе, будто игрок снова что-то выделяет.
+  - Исправление: на входе/респавне/смене мира первый тик импорта теперь
+    только запоминает текущее WE-выделение (WeCompat.prime) и НЕ
+    импортирует его. Реальное изменение топором после входа по-прежнему
+    подхватывается.
+  - SelectionManager: onJoin принудительно чистит зависшее выделение/HUD
+    (страховка от пропущенного quit); onQuit дополнительно удаляет
+    selections и корректно скрывает CommandHud (hideHud).
+  - Сборка: mvn -o -q -DskipTests package — BUILD SUCCESS, jar 629 012
+    байт (20:46:19) залит в server_26.3/plugins/QQRegions-1.0.0.jar.
+
+[FEATURE 2026-12-09 #24] Diorama: фильтр регионов (blacklist/whitelist).
+  - Новый блок config.yml → diorama.region-filter:
+      enabled: true
+      type: blacklist        # blacklist — скрывать; whitelist — только они
+      regions: [ ... ]       # сравнение ID без учёта регистра
+  - По умолчанию в blacklist внесены: global, spawn, jail, pvp, __global__,
+    pvparena, arena, pvp_arena, new_spawn, new-spawn, spawn-pvp,
+    spawn_pvp, tntrun, mine.
+  - Реализация: Config.DioramaOptions.regionAllowed(id) + DEFAULT_REGION_FILTER;
+    DioramaManager.buildSnapshot() отсеивает регион после isBannedRegion и до
+    проверки territory-visible/group. Фильтр влияет только на оверлеи Diorama
+    (карту), но не на /region visible и не на игровую логику.
+  - resources/config.yml и server_26.3/plugins/QQRegions/config.yml обновлены
+    одинаково; проверка snakeyaml — оба файла OK (LinkedHashMap).
+  - Сборка: mvn -o -q -DskipTests package — BUILD SUCCESS, jar 629 954 байта
+    (20:57:51) залит в server_26.3/plugins/QQRegions-1.0.0.jar.
+
+[FEATURE 2026-12-09 #25] Diorama: фильтр NPC/«фейковых игроков» на карте и радаре.
+  - Новый блок config.yml → diorama.npc-filter:
+      enabled: true
+      type: whitelist     # whitelist — только перечисленные; blacklist — скрывать их
+      names: []           # имена NPC без учёта регистра и цветовых кодов
+  - Пустой whitelist = скрыть ВСЕХ NPC (по умолчанию), чтобы убрать 50 голов
+    CIT-... на спавне. Чтобы показывать конкретных — вписать их имена.
+  - Реализация: Config.DioramaOptions.npcAllowed(...) + нормализация имён
+    (снимает §/& коды). DioramaManager строит правило радара Diorama
+    (kind 13, mode 2 «only listed») и отправляет его в namespace qqregions.
+    В список всегда входят ВСЕ настоящие онлайн-игроки, поэтому видимость
+    реальных игроков не меняется; скрываются только NPC/фейковые игроки,
+    которых нет в списке. Пакетные NPC (без серверной сущности) тоже
+    скрываются, потому что их UUID не попадает в список.
+  - Список обновляется в общем тике (diorama.refresh-seconds), а также
+    следующим тиком после входа/выхода игрока. При выключении фильтра
+    (/region reload) отправляется mode 0 — правило снимается.
+  - Ограничение: показать конкретного NPC из whitelist можно, только если
+    у него есть серверная сущность Player (обычный Citizens). Пакетного NPC
+    по имени показать нельзя — его UUID серверу неизвестен.
+  - Проверка: snakeyaml — resources/config.yml и server_26.3/plugins/
+    QQRegions/config.yml OK (LinkedHashMap).
+  - При первом построении радара плагин один раз пишет в лог список
+    найденных NPC/фейковых игроков — удобно копировать имена в names.
+  - Нормализация имён снимает §/& коды, включая §x§R§R§G§G§B§B и &#RRGGBB.
+  - Сборка: mvn -o -q -DskipTests package — BUILD SUCCESS, jar 635 064 байта
+    (21:33:19) залит в server_26.3/plugins/QQRegions-1.0.0.jar.
+  - Напоминание: Desktop\263TEST — только бэкап, не рабочий сервер; деплой
+    идёт в Documents\openCodeProjects\server_26.3.
+

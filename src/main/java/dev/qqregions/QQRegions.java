@@ -48,6 +48,7 @@ public final class QQRegions extends JavaPlugin {
     private MarketHolos marketHolos;
     private dev.qqregions.gui.SkullResolver skulls;
     private dev.qqregions.gps.GpsManager gps;
+    private dev.qqregions.diorama.DioramaManager diorama;
 
     public static QQRegions get() {
         return instance;
@@ -86,6 +87,8 @@ public final class QQRegions extends JavaPlugin {
         this.marketHolos = new MarketHolos(this);
         this.skulls = new dev.qqregions.gui.SkullResolver(this);
         this.gps = new dev.qqregions.gps.GpsManager(this);
+        this.diorama = new dev.qqregions.diorama.DioramaManager(this);
+        this.diorama.start();
         Bukkit.getPluginManager().registerEvents(skulls, this);
         Bukkit.getPluginManager().registerEvents(interactListener, this);
         Bukkit.getPluginManager().registerEvents(toolGuard, this);
@@ -135,6 +138,9 @@ public final class QQRegions extends JavaPlugin {
         marketTick();
         if (gps != null) {
             gps.tick();
+        }
+        if (diorama != null) {
+            diorama.tick();
         }
     }
 
@@ -194,6 +200,9 @@ public final class QQRegions extends JavaPlugin {
         }
         if (gps != null) {
             gps.stopAll();
+        }
+        if (diorama != null) {
+            diorama.stop();
         }
         if (commands != null) {
             commands.unregister();
@@ -257,6 +266,11 @@ public final class QQRegions extends JavaPlugin {
     /** Кэш скинов для голов PLAYER_HEAD (см. SkullResolver). */
     public dev.qqregions.gui.SkullResolver skulls() {
         return skulls;
+    }
+
+    /** Diorama: показ регионов на карте клиентов с модом Diorama. */
+    public dev.qqregions.diorama.DioramaManager diorama() {
+        return diorama;
     }
 
     /** Защита от чужих инструментов и команд WorldEdit/WorldGuard. */
