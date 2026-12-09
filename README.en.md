@@ -2,7 +2,7 @@
 
 > ### Язык / Language
 >
-> | [Русский](README.md) | [**English**](README.en.md) | [Português](README.pt.md) | [Deutsch](README.de.md) | [中文](README.zh.md) | [한국어](README.ko.md) |
+> | [Русский](README.md) | [**English**](README.en.md) |
 > |:-:|:-:|:-:|:-:|:-:|:-:|
 
 > Powerful region management on top of **WorldGuard** for **Paper / Leaf (api 26.2)** servers.
