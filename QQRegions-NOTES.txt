@@ -5023,3 +5023,154 @@ CustomAlias / MyCommands / Condition Events / MythicMobs.
     на classpath нет), баланс скобок во всех задетых файлах, YAML всех изменённых ресурсов (yaml.safe_load).
     Полная сборка Maven и тест на сервере — на стороне владельца.
 
+[BUGFIX 2026-12-09 #16] Магазин: удалённые area-packs «возвращались» + старые плашки в blocks.yml.
+  - ПРИЧИНА 1: ShopManager.loadShop() вызывал Yml.mergeDefaults(shop, jar/shop.yml), а тот
+    дописывал КАЖДЫЙ отсутствующий ключ, включая товары. Если в shop.yml оставить
+    "area-packs: {}" (или удалить отдельный пакет), при каждой загрузке small/common/large/big
+    приезжали обратно из jar-дефолта. Поэтому в меню были и старые (area-packs), и новые
+    (custom-items area-*-150k..500k) кнопки.
+    ФИКС: Yml.mergeDefaults(..., String... keepIfPresent); ShopManager передаёт
+    "area-packs","region-packs","custom-items" — содержимое этих секций не дополняется,
+    если сама секция уже есть в файле игрока. Верхнеуровневые ключи по-прежнему мержатся.
+  - ПРИЧИНА 2: menus/blocks.yml (config-version 2) содержал статичные кнопки covered-small/
+    common/large/big в вариантах limit150000..limit500000. Они показывались по одному
+    placeholder "%qqregions_selection_max_blocks%>=N" независимо от shop.yml — то есть
+    «старые» красные плашки Большая/Огромная/Гигантская/Необъятная оставались даже после
+    удаления area-packs (и после покупки нового пакета: статус уже >= порога).
+    ФИКС: resources/menus/blocks.yml переписан (config-version: 3), оставлены только
+    default и bypass; варианты limitN с covered-* удалены. Версия поднята, чтобы
+    Yml.upgrade заменил файл на сервере (старый сохранится как blocks.yml.old).
+  - resources/shop.yml приведён к новой схеме: area-packs: {} (старые закомментированы),
+    добавлены custom-items area-small-150k / area-common-200k / area-large-300k /
+    area-big-500k (права selection-templates donate1..donate4, charge-then-refund
+    через conditions/allow-cmds/deny-cmds, max-purchases: 1).
+  - resources/config.yml: добавлен selection-templates.donate4 (500000 блоков, priority 40,
+    chunks 48). Раньше пакет +500k выдавал qqregions.template.donate4, а такого шаблона
+    не было — право покупалось, но лимит не менялся. Config.mergeMissingFromJar допишет
+    donate4 в существующий config.yml на старте (config-version не трогал).
+  - Проверено: mvn -o -DskipTests package (JDK 25) — BUILD SUCCESS, target/QQRegions-1.0.0.jar.
+    Живой тест на сервере — на стороне владельца. Если старые area-packs уже были КУПЛЕНЫ
+    игроками, их записи в data.yml остались, но без товара в shop.yml больше не учитываются
+    в maxBlocksExtension — таким игрокам нужно выдать соответствующее право template.donateN.
+
+[FEATURE 2026-12-09 #17] Магазин: проверка «уже есть» ДО списания денег.
+  - Зачем: старая схема (conditions + allow-cmds/deny-cmds) проверяла право уже ПОСЛЕ
+    списания и записи покупки. Возврат шёл через CMI, хотя списание — через Vault:
+    если CMI/Vault не совпадают или lp не сработал, игрок платил и оставался без товара,
+    а max-purchases: 1 навсегда помечал товар купленным. Плюс игрок с 500k мог купить
+    150k и потерять деньги (условие проверяло только donate1, а не «этот или выше»).
+  - ShopProduct: новые поля already-if (условия «товар уже есть», AND) и already-cmds
+    (команды при отменённой покупке). Читаются из shop.yml (getStringList).
+  - ShopManager.alreadyOwned(player, product): если задан already-if — проверяет его,
+    иначе для совместимости проверяет conditions (старая инвертированная схема; флаги
+    не затрагивает, т.к. buyFlag отдельный). buyProduct вызывает проверку ДО max-purchases
+    и ДО withdraw: при true возвращает "already" — денег, записи в data.yml и списания
+    лимита нет.
+  - MenuManager.blockShopItems: товар с alreadyOwned=true показывается как купленный
+    (RED_GLASS/HIDE) ещё до нажатия — после покупки 500k кнопки 150k/200k/300k гаснут.
+  - MenuManager.shopBuy: для "already" у товара (не флага) выполняются already-cmds,
+    иначе сообщение shop.already-pack. runProductActions вынесен в runProductCommands.
+  - resources/shop.yml: четыре area-пакета переведены на already-if с порогом
+    "%qqregions_selection_max_blocks%>=150000|200000|300000|500000" (текущий эффективный
+    лимит; у bypass = Long.MAX_VALUE, поэтому админам не продаются). commands выдают
+    право через lp, allow-cmds/cmi-возврат убраны. Старые conditions на сервере тоже
+    работают: теперь проверяются ДО списания, allow-cmds не выполняются.
+  - resources/lang.yml: добавлен shop.already-pack.
+  - Важно: ресурсный shop.yml НЕ перезаписывает файл игрока (mergeDefaults не трогает
+    секции товаров). На существующем сервере четыре items можно оставить как есть —
+    заработает pre-check по conditions; но для защиты от покупки младшего пакета после
+    старшего лучше заменить conditions на порог selection_max_blocks (как в jar).
+  - Про права qqregions.template.donate1..4: они НЕ объявлены в plugin.yml. Это
+    произвольные узлы LuckPerms, которые config.yml -> selection-templates.donateN
+    указывает в поле permission. SelectionTemplate.matches -> player.hasPermission,
+    templateFor выбирает шаблон с максимальным priority. Смотреть/настраивать:
+    plugins/QQRegions/config.yml (permission/priority/max-blocks/min-blocks/chunks),
+    выдавать: /lp user <ник> permission set qqregions.template.donateN true,
+    проверять: /lp user <ник> permission check qqregions.template.donateN и
+    /papi parse me %qqregions_selection_max_blocks%.
+  - Проверено: mvn -o -DskipTests package (JDK 25) — BUILD SUCCESS; YAML shop/config/
+    lang/menus/blocks (snakeyaml) — OK. Живой тест на сервере — на стороне владельца.
+
+[FEATURE 2026-12-09 #18] Гибкая защита сессии выделения от урона и телепорта.
+  - config.yml -> interactive.damage расширен (старые ключи работают):
+    * cancel-causes: список Bukkit DamageCause, которые ПРЕРЫВАЮТ сессию.
+      Пусто = любые причины (прежнее поведение cancel-session: true).
+    * block-causes: список причин, которые НЕ наносятся игроку в сессии
+      (FALL, LAVA, FIRE, DROWNING, CACTUS, HOT_FLOOR, STARVATION, VOID и т.п.).
+    * block-mob-damage / block-player-damage: отдельно входящий урон от мобов
+      и от игроков (включая снаряды). Если ключа нет — берётся значение
+      protect-from-damage, т.е. старые конфиги работают как раньше.
+    * block-deal-player-damage / block-deal-mob-damage: игрок в сессии сам не
+      наносит урон игрокам/мобам.
+    * mobs-ignore-player + mobs-ignore-radius: мобы полностью игнорируют
+      игрока — InteractListener.onTarget отменяет нацеливание, а
+      InteractSession.update раз в секунду сбрасывает цель у мобов в радиусе.
+      После выхода из сессии цель не «замораживается»: мобы снова видят игрока.
+    * cancel-on-teleport: телепорт корректно завершает сессию (инвентарь
+      возвращается, выделение сбрасывается) ДО перемещения; телепорты самого
+      плагина (отложенные кнопки) игнорируются через MenuManager.isOwnTeleport.
+    * block-teleport: запрещает эндер-жемчуг и хорус в сессии (порталы,
+      /spawn, /home и телепорты плагинов не блокируются — для команд есть
+      interactive.blocked-commands).
+  - Причина урона моба определяется по EntityDamageByEntityEvent: прямой
+    LivingEntity-дамагер или снаряд с не-игроком-стрелком; PvP — прямой игрок
+    или снаряд, выпущенный игроком.
+  - «Восстановление всего» уже обеспечено endSession: он вызывается при
+    создании региона, /region select cancel, повторном select, смерти, кике,
+    выходе, смене мира, запрещённом мире, уроне по cancel-causes и телепорте
+    по cancel-on-teleport. endSession возвращает инвентарь/броню/оффхенд,
+    удаляет снимок, чистит подсветку/WorldEdit-селекцию. Никакого отдельного
+    «god mode» нет: все проверки живые и перестают работать сразу после
+    удаления сессии.
+  - lang.yml: добавлен select.teleport-blocked.
+  - Проверено: mvn -o -DskipTests package (JDK 25) — BUILD SUCCESS; YAML
+    target/classes (shop/lang/config/menus/blocks) — OK.
+  - Тестовый сервер server_26.3: сделаны бэкапы config.yml, shop.yml и
+    QQRegions-1.0.0.jar (суффикс .bak-2026-12-09-105504), залит новый jar,
+    в shop.yml четыре area-пакета переведены на already-if + commands,
+    area-packs освобождены, в config.yml добавлены selection-templates
+    donate1..4 и новые ключи interactive.damage, в lang.yml — teleport-blocked.
+
+[FEATURE 2026-12-09 #19] Единый стиль платных флагов в shop.yml.
+  - Все платные флаги (flag-creeper-explosion, flag-other-explosion, flag-tnt,
+    flag-fire-spread, flag-enderman-grief, flag-lava-flow, flag-water-flow,
+    flag-mob-spawning, flag-teleport-owners) оформлены одинаково:
+    * lore: что запрещает флаг + «После покупки флаг нужно ВКЛЮЧИТЬ (allow)
+      на своей территории — /rg flags.»
+    * already-if: %luckperms_check_permission_qqregions.flags.use.<флаг>%
+      (у teleport-owners его нет — у флага нет бесплатного доступа по рангу,
+      достаточно max-purchases: 1);
+    * already-cmds: сообщение «уже есть — покупка отменена, монеты не
+      списаны» + sound ENTITY_VILLAGER_NO;
+    * commands: lp user {player} permission set ... + сообщение «Флаг «...»
+      куплен! Включай его в /rg flags...» + sound ENTITY_PLAYER_LEVELUP.
+  - Убраны старые conditions/allow-cmds/deny-cmds и возвраты через
+    cmi money give: now money is checked BEFORE withdrawal (already-if),
+    поэтому возврат больше не нужен.
+  - В шапке shop.yml обновлены описания already-if/already-cmds/commands и
+    помечены allow-cmds/deny-cmds как legacy.
+  - Проверено: mvn -o -DskipTests package (JDK 25) — BUILD SUCCESS; shop.yml
+    (snakeyaml) — OK; новый jar (609 998 байт, 11:11:58) залит в server_26.3.
+
+[FIX 2026-12-09 #20] flag-teleport-owners: добавлен already-if.
+  - Раньше считалось, что max-purchases: 1 достаточно. Это не так:
+    max-purchases считает только покупки в data.yml и не знает о праве,
+    выданном вручную/группой/через * — первая покупка списала бы 200 000
+    за уже работающий флаг.
+  - Добавлено:
+      already-if:
+        - "%luckperms_check_permission_qqregions.flags.use.teleport-owners%"
+      already-cmds: сообщение «уже есть — покупка отменена» + ENTITY_VILLAGER_NO
+    Теперь при уже выданном праве кнопка показывается как купленная
+    (blockShopItems -> alreadyOwned), деньги не списываются.
+  - Важно: already-if у всех флагов требует PAPI + LuckPerms expansion
+    (%luckperms_check_permission_...%). Без него плейсхолдер остаётся
+    нераскрытым, а Expressions.matches считает непустую строку истиной —
+    флаги будут выглядеть «уже купленными». На server_26.3 expansion есть.
+  - Учтены правки пользователя: flag-mob-spawning переименован в
+    flag-monsters-spawning (это отдельный флаг плагина, StateFlag, дефолт
+    allow; право qqregions.flags.use.monsters-spawning), лор флагов
+    сокращён до описания действия.
+  - Проверено: mvn -o -DskipTests package (JDK 25) — BUILD SUCCESS; shop.yml
+    (snakeyaml) — OK; jar 609 966 байт (11:21:31) залит в server_26.3.
+

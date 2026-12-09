@@ -4,7 +4,10 @@ import dev.qqregions.QQRegions;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -12,7 +15,7 @@ import org.bukkit.event.block.Action;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
+import org.bukkit.event.entity.EntityTargetEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerAnimationType;
@@ -25,6 +28,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
@@ -186,60 +190,136 @@ public class InteractListener implements Listener {
 
     // ---------- аварийные выходы из сессии ----------
 
-    /** Урон от чего угодно (падение, лава, моб, PvP) — сессия закрывается,
-     * выделение сбрасывается и не отображается. Отключается ключом
-     * interactive.damage.cancel-session: false. Уже отменённый урон (например
-     * защитой protect-from-damage) сессию НЕ трогает. */
-    @EventHandler
+    /** Урон с причиной, которая по конфигу прерывает сессию
+     *  (interactive.damage.cancel-causes; пусто = любая причина).
+     *  Уже отменённый/заблокированный урон сессию НЕ трогает. */
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onDamage(EntityDamageEvent e) {
-        if (!plugin.config().sessionCancelOnDamage() || e.isCancelled()) {
+        if (e.isCancelled() || !(e.getEntity() instanceof Player p)) {
             return;
         }
-        if (e.getEntity() instanceof Player p && plugin.selections().hasAny(p)) {
-            plugin.dbg("session reset by damage to " + p.getName());
-            plugin.selections().endSession(p);
+        if (!plugin.selections().hasAny(p)
+                || !plugin.config().sessionDamageCancels(e.getCause())) {
+            return;
         }
+        plugin.dbg("session reset by damage (" + e.getCause() + ") to " + p.getName());
+        plugin.selections().endSession(p);
     }
 
-    /** Нанесён урон ДРУГОМУ ИГРОКУ — у атакующего сессия закрывается,
-     * выделение сбрасывается. Отключается тем же ключом
-     * interactive.damage.cancel-session. */
+    /** Нанесён урон ДРУГОМУ ИГРОКУ — у атакующего сессия закрывается, если
+     *  причина урона не исключена через cancel-causes. Заблокированный
+     *  block-deal-player-damage удар сессию не трогает (ignoreCancelled). */
     @EventHandler(ignoreCancelled = true)
     public void onDamageDealt(EntityDamageByEntityEvent e) {
-        if (!plugin.config().sessionCancelOnDamage()) {
+        Player p = attackingPlayer(e);
+        if (p == null || !(e.getEntity() instanceof Player)
+                || !plugin.selections().hasAny(p)
+                || !plugin.config().sessionDamageCancels(e.getCause())) {
             return;
         }
-        if (e.getDamager() instanceof Player p
-                && e.getEntity() instanceof Player
-                && plugin.selections().hasAny(p)) {
-            plugin.dbg("session reset by pvp: " + p.getName());
-            plugin.selections().endSession(p);
-        }
+        plugin.dbg("session reset by pvp (" + e.getCause() + "): " + p.getName());
+        plugin.selections().endSession(p);
     }
 
-    /** interactive.damage.protect-from-damage: пока игрок в сессии выделения,
-     *  урон от мобов и других игроков не проходит (окружение — не трогаем). */
+    /** Защита игрока в сессии: точные причины (block-causes), входящий урон
+     *  от мобов (block-mob-damage) и от игроков (block-player-damage).
+     *  Старый protect-from-damage работает как fallback для этих ключей. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
-    public void onProtectDamage(EntityDamageByEntityEvent e) {
-        if (!plugin.config().sessionProtectFromDamage()) {
+    public void onProtectDamage(EntityDamageEvent e) {
+        if (!(e.getEntity() instanceof Player p)
+                || !plugin.selections().hasAny(p)) {
             return;
         }
-        if (e.getEntity() instanceof Player p && plugin.selections().hasAny(p)) {
+        dev.qqregions.config.Config cfg = plugin.config();
+        boolean block = cfg.sessionBlocksDamage(e.getCause());
+        if (!block && e instanceof EntityDamageByEntityEvent by) {
+            if (cfg.sessionBlockPlayerDamage() && attackingPlayer(by) != null) {
+                block = true;
+            } else if (cfg.sessionBlockMobDamage() && mobDamager(by)) {
+                block = true;
+            }
+        }
+        if (block) {
             e.setCancelled(true);
-            plugin.dbg("session damage blocked for " + p.getName());
+            plugin.dbg("session damage blocked (" + e.getCause() + ") for " + p.getName());
         }
     }
 
-    /** interactive.damage.protect-from-damage: мобы не нацеливаются на игрока
-     *  в режиме выделения (иначе они бы гнались за ним и били в спину). */
+    /** Игрок в сессии сам не наносит урон игрокам/мобам, если включено
+     *  block-deal-player-damage / block-deal-mob-damage. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
-    public void onTarget(EntityTargetLivingEntityEvent e) {
-        if (!plugin.config().sessionProtectFromDamage()) {
+    public void onDealProtectDamage(EntityDamageByEntityEvent e) {
+        Player p = attackingPlayer(e);
+        if (p == null || !plugin.selections().hasAny(p)) {
+            return;
+        }
+        dev.qqregions.config.Config cfg = plugin.config();
+        boolean block = e.getEntity() instanceof Player
+                ? cfg.sessionBlockDealPlayerDamage()
+                : (e.getEntity() instanceof Mob && cfg.sessionBlockDealMobDamage());
+        if (block) {
+            e.setCancelled(true);
+            plugin.dbg("session outgoing damage blocked for " + p.getName());
+        }
+    }
+
+    /** mobs-ignore-player: мобы не нацеливаются на игрока в сессии.
+     *  Уже нацелившихся добивает InteractSession.update (раз в секунду). */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onTarget(EntityTargetEvent e) {
+        if (!plugin.config().sessionMobsIgnorePlayer()) {
             return;
         }
         if (e.getTarget() instanceof Player p && plugin.selections().hasAny(p)) {
             e.setCancelled(true);
         }
+    }
+
+    /** Телепорт во время сессии. block-teleport запрещает эндер-жемчуг/хорус
+     *  (сессия продолжается). cancel-on-teleport корректно закрывает сессию:
+     *  инвентарь возвращается ДО телепорта, выделение сбрасывается. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent e) {
+        Player p = e.getPlayer();
+        if (plugin.selections().session(p) == null) {
+            return;
+        }
+        dev.qqregions.config.Config cfg = plugin.config();
+        boolean itemTeleport = e.getCause() == PlayerTeleportEvent.TeleportCause.ENDER_PEARL
+                || e.getCause() == PlayerTeleportEvent.TeleportCause.CHORUS_FRUIT;
+        if (cfg.sessionBlockTeleport() && itemTeleport) {
+            e.setCancelled(true);
+            plugin.lang().send(p, "select.teleport-blocked");
+            plugin.dbg("session teleport blocked (" + e.getCause() + ") for " + p.getName());
+            return;
+        }
+        if (cfg.sessionCancelOnTeleport() && !plugin.menus().isOwnTeleport(p.getUniqueId())) {
+            plugin.dbg("session reset by teleport (" + e.getCause() + "): " + p.getName());
+            plugin.selections().endSession(p);
+        }
+    }
+
+    /** Игрок, нанёсший урон напрямую или снарядом; null — не игрок. */
+    private static Player attackingPlayer(EntityDamageByEntityEvent e) {
+        if (e.getDamager() instanceof Player p) {
+            return p;
+        }
+        if (e.getDamager() instanceof Projectile proj
+                && proj.getShooter() instanceof Player p) {
+            return p;
+        }
+        return null;
+    }
+
+    /** Урон нанесён мобом (напрямую или его снарядом). */
+    private static boolean mobDamager(EntityDamageByEntityEvent e) {
+        if (attackingPlayer(e) != null) {
+            return false;
+        }
+        if (e.getDamager() instanceof Projectile proj) {
+            return proj.getShooter() instanceof LivingEntity;
+        }
+        return e.getDamager() instanceof LivingEntity;
     }
 
     /** Смерть — сессия закрывается, выделение сбрасывается.

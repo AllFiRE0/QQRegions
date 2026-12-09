@@ -223,6 +223,12 @@ public class MenuManager implements Listener {
         }
     }
 
+    /** true, пока выполняется НАШ отложенный телепорт (кнопка/флаг): другие
+     *  системы (например, сессия выделения) не должны считать его внешним. */
+    public boolean isOwnTeleport(UUID id) {
+        return executingOwnTeleport.contains(id);
+    }
+
     /** Отмена отложенного телепорта, если игрока телепортировали чем-то ДРУГИМ
      *  (cancel.on-teleport) — наш собственный финальный телепорт по истечении
      *  задержки игнорируется через executingOwnTeleport. */
@@ -3293,7 +3299,11 @@ public class MenuManager implements Listener {
         for (dev.qqregions.shop.ShopManager.ShopProduct p : plugin.shop().allProducts()) {
             int count = plugin.shop().purchasedCount(uuid, p.kind(), p.id());
             boolean bought = count > 0;
-            boolean depleted = bought && p.maxPurchases() > 0 && count >= p.maxPurchases();
+            // «Уже есть» (already-if / старые conditions) показываем как купленное
+            // ещё до нажатия: игрок с лимитом 500k не должен видеть активной
+            // кнопку 150k. Покупка всё равно повторно проверится в buyProduct().
+            boolean already = plugin.shop().alreadyOwned(player, p);
+            boolean depleted = already || (bought && p.maxPurchases() > 0 && count >= p.maxPurchases());
             if (depleted) {
                 if ("RED_GLASS".equals(p.boughtDisplay())) {
                     Map<String, String> pc = bakePackCtx(ctx, p);
@@ -3397,8 +3407,20 @@ public class MenuManager implements Listener {
                     }
                 }
             }
-            case "already" -> plugin.lang().send(p, "shop.already",
-                    "flag-name", plugin.replace().flagName(id));
+            case "already" -> {
+                if ("flag".equals(kind)) {
+                    plugin.lang().send(p, "shop.already",
+                            "flag-name", plugin.replace().flagName(id));
+                } else {
+                    dev.qqregions.shop.ShopManager.ShopProduct prod = plugin.shop().product(kind, id);
+                    if (prod != null && prod.alreadyCmds() != null && !prod.alreadyCmds().isEmpty()) {
+                        runProductCommands(p, prod.alreadyCmds());
+                    } else {
+                        plugin.lang().send(p, "shop.already-pack",
+                                "pack-name", prod == null ? id : prod.name());
+                    }
+                }
+            }
             case "limit" -> plugin.lang().send(p, "shop.limit");
             case "no-money" -> plugin.lang().send(p, "shop.no-money");
             case "not-found" -> plugin.lang().send(p, "shop.not-found");
@@ -3430,10 +3452,16 @@ public class MenuManager implements Listener {
         } else {
             toRun = prod.allowCmds();
         }
-        if (toRun == null) {
+        runProductCommands(p, toRun);
+    }
+
+    /** Выполнить список команд товара (commands/allow-cmds/deny-cmds/already-cmds)
+     *  с подстановкой {player}. */
+    private void runProductCommands(Player p, List<String> cmds) {
+        if (cmds == null) {
             return;
         }
-        for (String c : toRun) {
+        for (String c : cmds) {
             if (c == null) {
                 continue;
             }

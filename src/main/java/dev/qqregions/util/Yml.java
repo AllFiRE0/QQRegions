@@ -108,16 +108,39 @@ public final class Yml {
     }
 
     /** Дописать в cfg недостающие ключи из дефолтов jar (существующие значения
-     *  игрока не трогаются — подходят для ручных переводов/цен). */
-    public static void mergeDefaults(FileConfiguration cfg, YamlConfiguration defs) {
+     *  игрока не трогаются — подходят для ручных переводов/цен).
+     *
+     *  @param keepIfPresent секции, содержимое которых НЕ дополняется из дефолта,
+     *                       если сама секция уже есть в файле игрока. Нужно для
+     *                       товаров магазина: иначе удалённый из shop.yml товар
+     *                       «возвращается» из jar при каждой загрузке. */
+    public static void mergeDefaults(FileConfiguration cfg, YamlConfiguration defs,
+                                     String... keepIfPresent) {
         if (cfg == null || defs == null) {
             return;
         }
         for (String key : defs.getKeys(true)) {
-            if (!cfg.contains(key, true)) {
-                cfg.set(key, defs.get(key));
+            if (cfg.contains(key, true) || insideKeptSection(cfg, key, keepIfPresent)) {
+                continue;
+            }
+            cfg.set(key, defs.get(key));
+        }
+    }
+
+    /** true, если key лежит внутри существующей в cfg секции из keepIfPresent. */
+    private static boolean insideKeptSection(FileConfiguration cfg, String key,
+                                             String... keepIfPresent) {
+        if (keepIfPresent == null) {
+            return false;
+        }
+        for (String section : keepIfPresent) {
+            if (section != null && !section.isEmpty()
+                    && (key.equals(section) || key.startsWith(section + "."))
+                    && cfg.contains(section, true)) {
+                return true;
             }
         }
+        return false;
     }
 
     // ---------- сохранение с переносом комментариев ----------

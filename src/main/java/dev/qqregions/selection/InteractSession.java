@@ -65,6 +65,9 @@ public class InteractSession {
     /** таймеры экшнбаров select-status (тик плагина раз в 5 серверных тиков). */
     private int selectTimer = 0;
     private int infoTimer = 0;
+    /** mobs-ignore-player: сброс цели мобов, которые уже нацелились на игрока
+     *  (раз в секунду; новые попытки отсекает InteractListener.onTarget). */
+    private int mobIgnoreTimer = 0;
 
     /** Общий рендер выделения (частицы или блок-дисплеи). */
     private final SelectionView view;
@@ -602,13 +605,14 @@ public class InteractSession {
     // ---------- рендер: частицы + боссбар ----------
 
     public void update() {
+        Config cfg = plugin.config();
+        updateMobIgnore(cfg);
         Selection sel = plugin.selections().get(player);
         if (sel == null) {
             hideBar();
             view.cleanup();
             return;
         }
-        Config cfg = plugin.config();
         // Объём и маркер красим цветом ПОСЛЕДНЕЙ установленной точки (точка 1 —
         // оранжевый, точка 2 — зелёный), как в командном / select point: иначе
         // кнопки точек (и топор) вне select-режима всегда давали зелёный
@@ -652,6 +656,32 @@ public class InteractSession {
                     selectTimer = 0;
                     player.sendActionBar(SelectStatus.text(plugin, player, sel, cfg.bossbar()));
                 }
+            }
+        }
+    }
+
+    /** mobs-ignore-player: раз в секунду сбрасываем цель мобов, которые уже
+     *  нацелились на игрока. После выхода из сессии ничего «возвращать» не
+     *  нужно: цель не замораживается, мобы снова видят игрока. */
+    private void updateMobIgnore(Config cfg) {
+        if (!cfg.sessionMobsIgnorePlayer()) {
+            mobIgnoreTimer = 0;
+            return;
+        }
+        mobIgnoreTimer += 5;
+        if (mobIgnoreTimer < 20) {
+            return;
+        }
+        mobIgnoreTimer = 0;
+        if (!player.isOnline()) {
+            return;
+        }
+        int r = cfg.sessionMobsIgnoreRadius();
+        for (org.bukkit.entity.Entity en : player.getWorld()
+                .getNearbyEntities(player.getLocation(), r, r, r)) {
+            if (en instanceof org.bukkit.entity.Mob mob
+                    && player.equals(mob.getTarget())) {
+                mob.setTarget(null);
             }
         }
     }

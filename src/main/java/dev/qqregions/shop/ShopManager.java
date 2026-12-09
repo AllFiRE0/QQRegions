@@ -1,6 +1,8 @@
 package dev.qqregions.shop;
 
 import dev.qqregions.QQRegions;
+import dev.qqregions.util.Expressions;
+import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -45,6 +47,11 @@ public final class ShopManager {
      * @param conditions    условия срабатывания allow/deny команд (AND)
      * @param allowCmds     команды при выполненных условиях
      * @param denyCmds      команды при невыполненных условиях
+     * @param alreadyIf     условия «товар уже есть» (AND). Проверяются ДО
+     *                      списания денег: если истинны, покупка отменяется.
+     *                      Если поле не задано, для совместимости используется
+     *                      {@code conditions} (старая инвертированная схема).
+     * @param alreadyCmds   команды при отменённой покупке (already-if истинно)
      */
     public record ShopProduct(
             String kind,
@@ -60,7 +67,9 @@ public final class ShopManager {
             List<String> commands,
             List<String> conditions,
             List<String> allowCmds,
-            List<String> denyCmds) {
+            List<String> denyCmds,
+            List<String> alreadyIf,
+            List<String> alreadyCmds) {
     }
 
     private final QQRegions plugin;
@@ -89,9 +98,13 @@ public final class ShopManager {
             plugin.saveResource("shop.yml", false);
         }
         shop = YamlConfiguration.loadConfiguration(shopFile);
-        // Недостающие блоки shop.yml (например, новые пакеты) дополняются
-        // из дефолтов без перезаписи пользовательских цен.
-        dev.qqregions.util.Yml.mergeDefaults(shop, dev.qqregions.util.Yml.jar(plugin, "shop.yml"));
+        // Недостающие ВЕРХНЕУРОВНЕВЫЕ ключи shop.yml дополняются из дефолтов
+        // без перезаписи пользовательских цен. Содержимое секций товаров НЕ
+        // дополняется, если секция уже есть в файле: иначе закомментированные
+        // или удалённые area-packs/region-packs/custom-items «возвращаются»
+        // из jar при каждой загрузке (баг «старые пакеты снова в меню»).
+        dev.qqregions.util.Yml.mergeDefaults(shop, dev.qqregions.util.Yml.jar(plugin, "shop.yml"),
+                "area-packs", "region-packs", "custom-items");
     }
 
     private void loadData() {
@@ -235,13 +248,42 @@ public List<ShopProduct> products(String kind) {
         List<String> conditions = shop.getStringList(base + "conditions");
         List<String> allow = shop.getStringList(base + "allow-cmds");
         List<String> deny = shop.getStringList(base + "deny-cmds");
+        List<String> alreadyIf = shop.getStringList(base + "already-if");
+        List<String> alreadyCmds = shop.getStringList(base + "already-cmds");
         return new ShopProduct(kind, id, name, material, amount,
                 lore == null || lore.isEmpty() ? null : lore,
                 price, max, "RED_GLASS".equals(display) ? "RED_GLASS" : "HIDE", priority,
                 commands == null || commands.isEmpty() ? null : commands,
                 conditions == null || conditions.isEmpty() ? null : conditions,
                 allow == null || allow.isEmpty() ? null : allow,
-                deny == null || deny.isEmpty() ? null : deny);
+                deny == null || deny.isEmpty() ? null : deny,
+                alreadyIf == null || alreadyIf.isEmpty() ? null : alreadyIf,
+                alreadyCmds == null || alreadyCmds.isEmpty() ? null : alreadyCmds);
+    }
+
+    /** Условия «товар уже есть» (AND). Если заданы и все истинны — покупка
+     *  отменяется ДО списания денег и записи в data.yml.
+     *
+     *  <p>Для совместимости со старой схемой, где уже-купленное проверялось
+     *  через {@code conditions} + allow-cmds/deny-cmds, при отсутствии
+     *  {@code already-if} используются {@code conditions}. Флаги это не
+     *  затрагивает: они покупаются через {@link #buyFlag}, а не здесь.</p>
+     */
+    public boolean alreadyOwned(OfflinePlayer player, ShopProduct p) {
+        if (player == null || p == null) {
+            return false;
+        }
+        List<String> checks = p.alreadyIf() != null && !p.alreadyIf().isEmpty()
+                ? p.alreadyIf() : p.conditions();
+        if (checks == null || checks.isEmpty()) {
+            return false;
+        }
+        for (String cond : checks) {
+            if (!Expressions.matches(cond, player)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ---------- покупки игрока ----------
@@ -372,6 +414,11 @@ public List<ShopProduct> products(String kind) {
             plugin.getLogger().warning("shop-buy: PACK \"" + p.id() + "\" (kind=" + kind
                     + ") не продаётся: цена " + p.price() + " (нет price: в shop.yml или 0)");
             return "not-found";
+        }
+        // Проверка «уже есть» — ДО списания денег. Если истинна, покупка
+        // отменяется: ни денег, ни записи в data.yml, ни max-purchases.
+        if (alreadyOwned(Bukkit.getPlayer(uuid), p)) {
+            return "already";
         }
         int count = purchasedCount(uuid, p.kind(), p.id());
         int max = p.maxPurchases();

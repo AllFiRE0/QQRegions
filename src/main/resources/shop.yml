@@ -50,13 +50,24 @@
 #                     лор собирается из lang.yml по умолчанию).
 #    conditions     — условия вида "заполнитель оператор значение"
 #                     (раскрываются PlaceholderAPI). AND: все должны быть
-#                     истиной. Если есть — после покупки выполняются
-#                     allow-cmds (все условия истинны) или deny-cmds.
+#                     истиной. ДЛЯ ТОВАРОВ проверяются ДО списания денег:
+#                     если истинны, покупка отменяется (деньги не берутся,
+#                     data.yml не меняется). После успешной покупки (условия
+#                     ложны) выполняются deny-cmds. Старая схема с allow-cmds
+#                     (возврат денег) больше не нужна — оставлена для
+#                     совместимости. Для новых товаров используйте already-if.
 #                     Операторы: =, !=, >, <, >=, <=, <- (содержит),
 #                     !<-, |- (начинается с), !|-, -| (заканчивается на),
 #                     !-|
-#    commands       — команды-действия после покупки (если conditions нет).
-#                     Поддерживаются action-префиксы:
+#    already-if     — условия «товар уже есть» (AND, формат как conditions).
+#                     Проверяются ДО списания: если истинны — покупка
+#                     отменяется, выполняются already-cmds, а кнопка в меню
+#                     показывается как купленная. Пример для пакета площади:
+#                     "%qqregions_selection_max_blocks%>=150000".
+#    already-cmds   — действия при отменённой покупке (already-if истинно).
+#                     {player} -> ник покупателя; action-префиксы те же.
+#    commands       — команды-действия после УСПЕШНОЙ покупки (already-if
+#                     ложны, деньги списаны). Поддерживаются action-префиксы:
 #                       message!<текст>                 — сообщение игроку
 #                       gMessage!<текст>                — сообщение всем
 #                       title!:<ст>:<сст>:<фейд>!<текст> — тайтл с таймингом
@@ -69,8 +80,9 @@
 #                       asPlayer!<cmd>                  — команда от игрока
 #                       delay:<тики>!<действие>         — с задержкой
 #                     {player} -> ник покупателя.
-#    allow-cmds     — действия при выполнении условий (см. conditions).
-#    deny-cmds      — действия при невыполненных условиях.
+#    allow-cmds     — legacy: действия при выполнении conditions (старая
+#                     схема с возвратом денег; для новых товаров не нужна).
+#    deny-cmds      — legacy: действия при невыполненных conditions.
 #
 #  Покупки хранятся в data.yml на игрока навсегда.
 # ============================================================
@@ -94,63 +106,155 @@ flags:
   default-price: 0
   prices: {}
 
-area-packs:
+area-packs: {}
   # Пакеты площади выделения. Один пакет = один раз (max-purchases: 1).
-  # 03.10.2026: пакеты НЕ складываются с лимитом статуса (плагин берёт максимум), поэтому пакет
-  # размером <= лимита статуса закрыт плашкой в menus/blocks.yml (варианты limitN). После смены
-  # размеров/имён/цен пакетов перегенерируй меню:
-  #   python3 plugins/_backups/qqregions-useless-packs-20261003/gen_blocks_menu.py
-  small:
-    name: "Большая территория"
-    blocks: 150000
-    price: 1500
-    material: GOLD_INGOT
-    priority: 0
-    bought-display: RED_GLASS
-  common:
-    name: "Огромная территория"
-    blocks: 200000
-    price: 4000
-    material: GOLD_INGOT
-    priority: 1
-    bought-display: RED_GLASS
-  large:
-    name: "Гигантская территория"
-    blocks: 300000
-    price: 10000
-    material: GOLD_INGOT
-    priority: 2
-    bought-display: RED_GLASS
-  big:
-    name: "Необъятная территория"
-    blocks: 500000
-    price: 25000
-    material: GOLD_INGOT
-    priority: 3
-    bought-display: RED_GLASS
+  # 03.10.2026: пакеты НЕ складываются с лимитом статуса (плагин берёт максимум),
+  # поэтому площадь теперь продаётся через custom-items + selection-templates
+  # (donate1..donate4) — см. блок «Большая/Огромная/...» ниже.
+  # ВАЖНО: если эта секция присутствует в shop.yml (пусть даже пустая),
+  # её содержимое больше НЕ дополняется из jar — удалённые пакеты не вернутся.
+  #small:
+  #  name: "Большая территория"
+  #  blocks: 150000
+  #  price: 1500
+  #  material: GOLD_INGOT
+  #  priority: 0
+  #  bought-display: RED_GLASS
+  #common:
+  #  name: "Огромная территория"
+  #  blocks: 200000
+  #  price: 4000
+  #  material: GOLD_INGOT
+  #  priority: 1
+  #  bought-display: RED_GLASS
+  #large:
+  #  name: "Гигантская территория"
+  #  blocks: 300000
+  #  price: 10000
+  #  material: GOLD_INGOT
+  #  priority: 2
+  #  bought-display: RED_GLASS
+  #big:
+  #  name: "Необъятная территория"
+  #  blocks: 500000
+  #  price: 25000
+  #  material: GOLD_INGOT
+  #  priority: 3
+  #  bought-display: RED_GLASS
 
 region-packs:
   # Пакеты «+территория»: повторяемые (max-purchases: 0) или с лимитом.
   plus1:
     name: "+1 территория"
     regions: 1
-    price: 3000
+    price: 85000
     material: EMERALD
     priority: 10
   plus5:
     name: "+5 территорий"
     regions: 5
-    price: 12000
+    price: 390000
     material: EMERALD
     priority: 11
 
 custom-items:
+  # 09.12.2026: площадь продаётся через права selection-templates
+  # (config.yml -> selection-templates donate1..donate4), а НЕ через area-packs.
+  # already-if проверяется ДО списания: если текущий лимит игрока уже не меньше
+  # порога — покупка отменяется (already-cmds), деньги не списываются и покупка
+  # не записывается в data.yml. commands выполняются после успешной покупки и
+  # выдают право через LuckPerms.
+  # Порог — %qqregions_selection_max_blocks%: это эффективный лимит игрока
+  # (шаблон с наибольшим приоритетом). У админов/bypass он Long.MAX_VALUE,
+  # поэтому им пакеты не продаются — у них и так максимальный лимит.
+  # Старую схему (conditions + allow-cmds/deny-cmds) плагин тоже понимает:
+  # conditions проверяются до покупки, allow-cmds при этом НЕ выполняются.
+  area-small-150k:
+    name: "Большая территория (+150 000)"
+    material: GOLD_INGOT
+    price: 15000
+    max-purchases: 1
+    bought-display: RED_GLASS
+    priority: 0
+    lore:
+      - "&7Поднимает лимит площади выделения"
+      - "&7до &f150 000 &7блоков (навсегда)."
+      - "&7Действует наибольший лимит."
+    already-if:
+      - "%qqregions_selection_max_blocks%>=150000"
+    already-cmds:
+      - "message! &7У тебя уже есть лимит &f150 000 &7или больше — покупка отменена, монеты не списаны."
+      - "sound! ENTITY_VILLAGER_NO 1 1"
+    commands:
+      - "asConsole! lp user {player} permission set qqregions.template.donate1 true"
+      - "message! &7Лимит территории повышен до &f150 000 &7блоков!"
+      - "sound! ENTITY_PLAYER_LEVELUP 1 1"
+  area-common-200k:
+    name: "Огромная территория (+200 000)"
+    material: GOLD_INGOT
+    price: 35000
+    max-purchases: 1
+    bought-display: RED_GLASS
+    priority: 1
+    lore:
+      - "&7Поднимает лимит площади выделения"
+      - "&7до &f200 000 &7блоков (навсегда)."
+      - "&7Действует наибольший лимит."
+    already-if:
+      - "%qqregions_selection_max_blocks%>=200000"
+    already-cmds:
+      - "message! &7У тебя уже есть лимит &f200 000 &7или больше — покупка отменена, монеты не списаны."
+      - "sound! ENTITY_VILLAGER_NO 1 1"
+    commands:
+      - "asConsole! lp user {player} permission set qqregions.template.donate2 true"
+      - "message! &7Лимит территории повышен до &f200 000 &7блоков!"
+      - "sound! ENTITY_PLAYER_LEVELUP 1 1"
+  area-large-300k:
+    name: "Гигантская территория (+300 000)"
+    material: GOLD_INGOT
+    price: 50000
+    max-purchases: 1
+    bought-display: RED_GLASS
+    priority: 2
+    lore:
+      - "&7Поднимает лимит площади выделения"
+      - "&7до &f300 000 &7блоков (навсегда)."
+      - "&7Действует наибольший лимит."
+    already-if:
+      - "%qqregions_selection_max_blocks%>=300000"
+    already-cmds:
+      - "message! &7У тебя уже есть лимит &f300 000 &7или больше — покупка отменена, монеты не списаны."
+      - "sound! ENTITY_VILLAGER_NO 1 1"
+    commands:
+      - "asConsole! lp user {player} permission set qqregions.template.donate3 true"
+      - "message! &7Лимит территории повышен до &f300 000 &7блоков!"
+      - "sound! ENTITY_PLAYER_LEVELUP 1 1"
+  area-big-500k:
+    name: "Необъятная территория (+500 000)"
+    material: GOLD_INGOT
+    price: 100000
+    max-purchases: 1
+    bought-display: RED_GLASS
+    priority: 3
+    lore:
+      - "&7Поднимает лимит площади выделения"
+      - "&7до &f500 000 &7блоков (навсегда)."
+      - "&7Действует наибольший лимит."
+    already-if:
+      - "%qqregions_selection_max_blocks%>=500000"
+    already-cmds:
+      - "message! &7У тебя уже есть лимит &f500 000 &7или больше — покупка отменена, монеты не списаны."
+      - "sound! ENTITY_VILLAGER_NO 1 1"
+    commands:
+      - "asConsole! lp user {player} permission set qqregions.template.donate4 true"
+      - "message! &7Лимит территории повышен до &f500 000 &7блоков!"
+      - "sound! ENTITY_PLAYER_LEVELUP 1 1"
   # 10-02: флаги за монеты. Купленный флаг = право qqregions.flags.use.<флаг>
   # (LuckPerms, навсегда) -> флаг появляется в /rg flags. Для всех одинаково,
   # донатерам тоже покупать (бонус донатерам убран по просьбе 10-02).
-  # ВНИМАНИЕ, логика условий перевёрнута: conditions = «флаг УЖЕ есть»
-  # (выдан вручную, админ с *). Деньги к этому моменту уже списаны, поэтому
-  # allow-cmds (флаг есть) возвращают деньги, deny-cmds (флага нет) выдают право.
+  # Схема как у area-*: already-if проверяется ДО списания (флаг уже выдан
+  # вручную/группой — деньги не берём), commands после успешной покупки
+  # выдают право. Старые conditions/allow-cmds/deny-cmds больше не нужны.
   # Цены по шкале R=300 монет/активный час (5 000 ~ 15 ч, 20 000 ~ 45 ч).
   # Флага season-effects на сервере нет (его не регистрирует ни один плагин) –
   # поэтому он не продаётся.
@@ -163,15 +267,15 @@ custom-items:
     priority: 20
     lore:
       - "&7Можно запретить криперам"
-      - "&7ломать блоки на территории"
-    conditions:
+      - "&7взрывать блоки на территории"
+    already-if:
       - "%luckperms_check_permission_qqregions.flags.use.creeper-explosion%"
-    allow-cmds:
-      - "asConsole! cmi money give {player} 5000 -s"
-      - "message! &7Этот флаг у тебя уже есть – 5 000 монет вернулись на счёт."
-    deny-cmds:
+    already-cmds:
+      - "message! &7Этот флаг у тебя уже есть — покупка отменена, монеты не списаны."
+      - "sound! ENTITY_VILLAGER_NO 1 1"
+    commands:
       - "asConsole! lp user {player} permission set qqregions.flags.use.creeper-explosion true"
-      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "message! &7Флаг «взрывы криперов» куплен! Включай его в &f/rg flags &7на своей территории."
       - "sound! ENTITY_PLAYER_LEVELUP 1 1"
   flag-other-explosion:
     name: "Флаг: прочие взрывы"
@@ -183,14 +287,14 @@ custom-items:
     lore:
       - "&7Можно запретить взрывы"
       - "&7гастов, визеров и прочие"
-    conditions:
+    already-if:
       - "%luckperms_check_permission_qqregions.flags.use.other-explosion%"
-    allow-cmds:
-      - "asConsole! cmi money give {player} 5000 -s"
-      - "message! &7Этот флаг у тебя уже есть – 5 000 монет вернулись на счёт."
-    deny-cmds:
+    already-cmds:
+      - "message! &7Этот флаг у тебя уже есть — покупка отменена, монеты не списаны."
+      - "sound! ENTITY_VILLAGER_NO 1 1"
+    commands:
       - "asConsole! lp user {player} permission set qqregions.flags.use.other-explosion true"
-      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "message! &7Флаг «прочие взрывы» куплен! Включай его в &f/rg flags &7на своей территории."
       - "sound! ENTITY_PLAYER_LEVELUP 1 1"
   flag-tnt:
     name: "Флаг: динамит"
@@ -202,14 +306,14 @@ custom-items:
     lore:
       - "&7Можно запретить взрывы"
       - "&7динамита на территории"
-    conditions:
+    already-if:
       - "%luckperms_check_permission_qqregions.flags.use.tnt%"
-    allow-cmds:
-      - "asConsole! cmi money give {player} 5000 -s"
-      - "message! &7Этот флаг у тебя уже есть – 5 000 монет вернулись на счёт."
-    deny-cmds:
+    already-cmds:
+      - "message! &7Этот флаг у тебя уже есть — покупка отменена, монеты не списаны."
+      - "sound! ENTITY_VILLAGER_NO 1 1"
+    commands:
       - "asConsole! lp user {player} permission set qqregions.flags.use.tnt true"
-      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "message! &7Флаг «динамит» куплен! Включай его в &f/rg flags &7на своей территории."
       - "sound! ENTITY_PLAYER_LEVELUP 1 1"
   flag-fire-spread:
     name: "Флаг: огонь"
@@ -221,14 +325,14 @@ custom-items:
     lore:
       - "&7Можно запретить огню"
       - "&7распространяться"
-    conditions:
+    already-if:
       - "%luckperms_check_permission_qqregions.flags.use.fire-spread%"
-    allow-cmds:
-      - "asConsole! cmi money give {player} 5000 -s"
-      - "message! &7Этот флаг у тебя уже есть – 5 000 монет вернулись на счёт."
-    deny-cmds:
+    already-cmds:
+      - "message! &7Этот флаг у тебя уже есть — покупка отменена, монеты не списаны."
+      - "sound! ENTITY_VILLAGER_NO 1 1"
+    commands:
       - "asConsole! lp user {player} permission set qqregions.flags.use.fire-spread true"
-      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "message! &7Флаг «огонь» куплен! Включай его в &f/rg flags &7на своей территории."
       - "sound! ENTITY_PLAYER_LEVELUP 1 1"
   flag-enderman-grief:
     name: "Флаг: эндермены"
@@ -239,15 +343,15 @@ custom-items:
     priority: 24
     lore:
       - "&7Можно запретить эндерменам"
-      - "&7таскать блоки"
-    conditions:
+      - "&7красть блоки"
+    already-if:
       - "%luckperms_check_permission_qqregions.flags.use.enderman-grief%"
-    allow-cmds:
-      - "asConsole! cmi money give {player} 3000 -s"
-      - "message! &7Этот флаг у тебя уже есть – 3 000 монет вернулись на счёт."
-    deny-cmds:
+    already-cmds:
+      - "message! &7Этот флаг у тебя уже есть — покупка отменена, монеты не списаны."
+      - "sound! ENTITY_VILLAGER_NO 1 1"
+    commands:
       - "asConsole! lp user {player} permission set qqregions.flags.use.enderman-grief true"
-      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "message! &7Флаг «эндермены» куплен! Включай его в &f/rg flags &7на своей территории."
       - "sound! ENTITY_PLAYER_LEVELUP 1 1"
   flag-lava-flow:
     name: "Флаг: растекание лавы"
@@ -259,14 +363,14 @@ custom-items:
     lore:
       - "&7Можно запретить лаве"
       - "&7растекаться"
-    conditions:
+    already-if:
       - "%luckperms_check_permission_qqregions.flags.use.lava-flow%"
-    allow-cmds:
-      - "asConsole! cmi money give {player} 7500 -s"
-      - "message! &7Этот флаг у тебя уже есть – 7 500 монет вернулись на счёт."
-    deny-cmds:
+    already-cmds:
+      - "message! &7Этот флаг у тебя уже есть — покупка отменена, монеты не списаны."
+      - "sound! ENTITY_VILLAGER_NO 1 1"
+    commands:
       - "asConsole! lp user {player} permission set qqregions.flags.use.lava-flow true"
-      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "message! &7Флаг «растекание лавы» куплен! Включай его в &f/rg flags &7на своей территории."
       - "sound! ENTITY_PLAYER_LEVELUP 1 1"
   flag-water-flow:
     name: "Флаг: растекание воды"
@@ -278,42 +382,41 @@ custom-items:
     lore:
       - "&7Можно запретить воде"
       - "&7растекаться"
-    conditions:
+    already-if:
       - "%luckperms_check_permission_qqregions.flags.use.water-flow%"
-    allow-cmds:
-      - "asConsole! cmi money give {player} 7500 -s"
-      - "message! &7Этот флаг у тебя уже есть – 7 500 монет вернулись на счёт."
-    deny-cmds:
+    already-cmds:
+      - "message! &7Этот флаг у тебя уже есть — покупка отменена, монеты не списаны."
+      - "sound! ENTITY_VILLAGER_NO 1 1"
+    commands:
       - "asConsole! lp user {player} permission set qqregions.flags.use.water-flow true"
-      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "message! &7Флаг «растекание воды» куплен! Включай его в &f/rg flags &7на своей территории."
       - "sound! ENTITY_PLAYER_LEVELUP 1 1"
-  flag-mob-spawning:
-    name: "Флаг: спавн мобов"
+  flag-monsters-spawning:
+    name: "Флаг: появление монстров"
     material: ZOMBIE_HEAD
     price: 10000
     max-purchases: 1
     bought-display: RED_GLASS
     priority: 32
     lore:
-      - "&7Можно запретить спавн"
-      - "&7мобов на территории"
-    conditions:
-      - "%luckperms_check_permission_qqregions.flags.use.mob-spawning%"
-    allow-cmds:
-      - "asConsole! cmi money give {player} 10000 -s"
-      - "message! &7Этот флаг у тебя уже есть – 10 000 монет вернулись на счёт."
-    deny-cmds:
-      - "asConsole! lp user {player} permission set qqregions.flags.use.mob-spawning true"
-      - "message! &7Флаг открыт! Включай его в &f/rg flags &7на своей территории."
+      - "&7Можно запретить натуральный спавн"
+      - "&7враждебных мобов на территории"
+    already-if:
+      - "%luckperms_check_permission_qqregions.flags.use.monsters-spawning%"
+    already-cmds:
+      - "message! &7Этот флаг у тебя уже есть — покупка отменена, монеты не списаны."
+      - "sound! ENTITY_VILLAGER_NO 1 1"
+    commands:
+      - "asConsole! lp user {player} permission set qqregions.flags.use.monsters-spawning true"
+      - "message! &7Флаг «спавн мобов» куплен! Включай его в &f/rg flags &7на своей территории."
       - "sound! ENTITY_PLAYER_LEVELUP 1 1"
   # Платный флаг teleport-owners (08.12): позволяет ОБЫЧНЫМ владельцам (не
   # только админам) пользоваться кнопкой «Телепорт» в info-меню — но только
   # после того, как сам флаг куплен ЗДЕСЬ и затем ВРУЧНУЮ включён (allow) на
-  # регионе через /rg flags. В отличие от флагов выше, у teleport-owners нет
-  # "бесплатного" доступа по рангу/LuckPerms, поэтому не нужен хак
-  # charge-then-refund: max-purchases: 1 сам по себе не даст списать деньги
-  # дважды (ShopManager.buyProduct проверяет счётчик ПЕРЕД списанием), так что
-  # здесь просто один безусловный commands-блок.
+  # регионе через /rg flags. already-if нужен так же, как у остальных флагов:
+  # право могли выдать вручную, группой LuckPerms или через *, и тогда первая
+  # покупка списала бы 200 000 за уже работающий флаг (max-purchases считает
+  # только покупки в data.yml и про LuckPerms ничего не знает).
   flag-teleport-owners:
     name: "Телепорт к владениям"
     material: ENDER_PEARL
@@ -322,12 +425,14 @@ custom-items:
     bought-display: RED_GLASS
     priority: 33
     lore:
-      - "&7Разрешает ВЛАДЕЛЬЦАМ территории"
-      - "&7(не только админам) пользоваться"
-      - "&7кнопкой «Телепорт» в инфо-меню."
-      - "&7После покупки флаг нужно ВКЛЮЧИТЬ"
-      - "&7(allow) на своей территории —"
-      - "&7&f/rg flags&7."
+      - "&7Позволяет перемещаться к своим"
+      - "&7территориям, используя кнопку"
+      - "&7телепортации в меню территории"
+    already-if:
+      - "%luckperms_check_permission_qqregions.flags.use.teleport-owners%"
+    already-cmds:
+      - "message! &7Этот флаг у тебя уже есть — покупка отменена, монеты не списаны."
+      - "sound! ENTITY_VILLAGER_NO 1 1"
     commands:
       - "asConsole! lp user {player} permission set qqregions.flags.use.teleport-owners true"
       - "message! &7Флаг «Телепорт к владениям» куплен! Включай его в &f/rg flags &7на своей территории."

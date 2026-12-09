@@ -122,7 +122,7 @@ selection-templates:
     max-blocks: 100000
     min-blocks: 100
     chunks: 16
-  # Донат-шаблоны (29.09.2026): как пакеты площади 150k/200k/300k из shop.yml (берётся максимум, не сумма).
+  # Донат-шаблоны (29.09.2026): как пакеты площади 150k/200k/300k/500k из shop.yml (берётся максимум, не сумма).
   donate1:
     permission: qqregions.template.donate1
     placeholder: ''
@@ -144,6 +144,16 @@ selection-templates:
     max-blocks: 300000
     min-blocks: 100
     chunks: 32
+  # donate4 (09.12.2026): пакет площади +500 000 из shop.yml
+  # (custom-items.area-big-500k выдаёт это право). Без шаблона покупка
+  # выдавала бы право, которое ни на что не влияет.
+  donate4:
+    permission: qqregions.template.donate4
+    placeholder: ''
+    priority: 40
+    max-blocks: 500000
+    min-blocks: 100
+    chunks: 48
 #  Пример для группы от LuckPerms:
 #  vip:
 #    permission: "luckperms.vip"
@@ -268,17 +278,48 @@ interactive:
   # и в том же мире. Дальше — выделение и подсветка сбрасываются ПОЛНОСТЬЮ
   # (чтобы точки на 5000 и -5000 не давали область в 10000 блоков). 0 = выкл.
   rebind-radius: 1000
-  # --- Поведение при уроне во время интерактивной сессии выделения ---
+  # --- Поведение при уроне/телепорте во время интерактивной сессии ---
   # cancel-session: true — урон прерывает сессию: игрока выкидывает из
   #   выбора, инвентарь сессии убирается, выделение сбрасывается.
   #   false — сессия и выделение продолжаются, несмотря на урон.
-  # protect-from-damage: true — пока игрок в режиме выделения, мобы не
-  #   нацеливаются на него и не атакуют, урон от других игроков не проходит.
-  #   Урон от окружения (падение, лава, голод, кактусы и т.п.) НЕ отменяется —
-  #   при cancel-session: true он по-прежнему прерывает сессию.
+  # cancel-causes: точные причины урона (Bukkit DamageCause), которые
+  #   прерывают сессию. Пусто = любые причины (как раньше). Пример:
+  #   [FALL, LAVA, ENTITY_ATTACK, PROJECTILE] — сессию прервут только падение,
+  #   лава, удары и стрелы; голод/кактус/утопление — нет.
+  # block-causes: точные причины урона, которые НЕ наносятся игроку в сессии
+  #   (например FALL, LAVA, FIRE, FIRE_TICK, DROWNING, CACTUS, HOT_FLOOR,
+  #   STARVATION, SUFFOCATION, VOID). Пусто = не блокировать по причинам.
+  # protect-from-damage: true — мастер-переключатель защиты: блокирует
+  #   входящий урон от мобов и игроков. Отдельные ключи ниже переопределяют
+  #   его (если ключ не задан — берётся значение protect-from-damage).
+  # block-mob-damage: не наносить игроку урон от мобов и их снарядов.
+  # block-player-damage: не наносить игроку урон от других игроков (PvP и
+  #   их снаряды).
+  # block-deal-player-damage: игрок в сессии сам не наносит урон игрокам.
+  # block-deal-mob-damage: игрок в сессии сам не наносит урон мобам.
+  # mobs-ignore-player: мобы полностью игнорируют игрока: не нацеливаются,
+  #   а уже нацелившиеся сбрасывают цель (проверка раз в секунду).
+  # mobs-ignore-radius: радиус (блоки) сброса цели мобов, 1..128.
+  # cancel-on-teleport: true — телепорт корректно завершает сессию:
+  #   инвентарь возвращается, выделение сбрасывается, затем телепорт
+  #   выполняется. Телепорты самого плагина (отложенные кнопки) не в счёт.
+  # block-teleport: true — запретить телепортацию эндер-жемчугом и хорусом
+  #   во время сессии (телепорт отменяется, сессия продолжается). Порталы,
+  #   /spawn, /home и телепорты плагинов не блокируются — для команд
+  #   используйте interactive.blocked-commands.
   damage:
     cancel-session: true
+    cancel-causes: []
     protect-from-damage: true
+    block-causes: []
+    block-mob-damage: true
+    block-player-damage: true
+    block-deal-player-damage: false
+    block-deal-mob-damage: false
+    mobs-ignore-player: true
+    mobs-ignore-radius: 32
+    cancel-on-teleport: true
+    block-teleport: false
   # Главное меню территорий (/region без аргументов). Шаблон — menus/main.yml.
   main-menu:
     # Кнопка «Назад» в слоте 0 главного меню. Выключена по умолчанию:
@@ -429,7 +470,7 @@ highlight:
     #   LINE — тонкая линия из DUST-частиц по ВНЕШНЕЙ грани пограничных блоков
     #          (без сущностей, нагрузка минимальна). Цвет по роли игрока:
     #          fence.owner/member/foreign.line-color (#RRGGBB). См. fence.line.
-    display: BLOCKS
+    display: LINE
     # Блоки на границе, которые НЕ считаются рельефом (пустота): грибы,
     # трава, снег и т.п. — всё, что не должно участвовать в подсветке.
     # Bukkit-материалы: brown_mushroom, red_mushroom, tall_grass,
@@ -861,15 +902,15 @@ highlight:
       foreign:
         material: WHITE_STAINED_GLASS
         glow: true
-        line-color: '#ffffff'   # цвет линии-частиц (display: LINE)
+        line-color: '#808080'   # цвет линии-частиц (display: LINE)
       member:
-        material: LIME_STAINED_GLASS
-        glow: true
-        line-color: '#32cd32'
-      owner:
         material: YELLOW_STAINED_GLASS
         glow: true
-        line-color: '#ffd700'
+        line-color: '#ccb666'
+      owner:
+        material: LIME_STAINED_GLASS
+        glow: true
+        line-color: '#80ff85'
       fence-support:
       - ICE
       - PACKED_ICE
@@ -881,7 +922,7 @@ highlight:
     update-ticks: 10 # интервал пересылки частиц (в серверных тиках)
     particle: DUST
     dust-color: '#00ff00'
-    dust-size: 0.6
+    dust-size: 0.7
     amount: 1
     speed: 0.0
     # Лимит точек рельефа для TERRITORY (для PARTICLES/BLOCKS используется
@@ -958,7 +999,7 @@ bossbar:
     text: '&8{value-color}{current}&8/&8{max}&8 — максимум блоков!'
   conflict:
     color: YELLOW
-    text: '&eВыделение пересекает другой приват'
+    text: '&cвыделение пересекает другую территорию!'
   # Цвет значения {current} ({value-color}): белым при норме, красным —
   # когда достигнут максимум (полоса остаётся красной из full.color).
   value-color: '&f'
@@ -997,7 +1038,7 @@ select-status:
     show-seconds: 10
     update-ticks: 5
     text: '&eShift + ЛКМ&7: подтвердить выделение &8• &7Над тобой: &a{height-top}&7 бл. / Под тобой: &a{height-bottom}&7
-      бл. &8• &7Пересечения с чужими приватами: &f{conflict-count} &8(&f{conflict-regions}&8)'
+      бл. &8• &7Пересечения: &f{conflict-count} &8(&f{conflict-regions}&8)'
 
 # ------------------------------------------------------------
 # Защита механик от лага/высокого пинга (enable: false по умолчанию)

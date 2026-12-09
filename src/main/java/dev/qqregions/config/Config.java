@@ -13,6 +13,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.event.entity.EntityDamageEvent;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -88,6 +89,24 @@ public class Config {
      *  мобы не нацеливаются на него и не бьют, урон от других игроков не
      *  проходит. Урон от окружения (падение/лава/голод) НЕ отменяется. */
     private boolean sessionProtectFromDamage = false;
+    /** interactive.damage.cancel-causes: точные причины урона (Bukkit
+     *  DamageCause), которые прерывают сессию. Пусто = прерывают любые. */
+    private Set<EntityDamageEvent.DamageCause> sessionCancelCauses = Set.of();
+    /** interactive.damage.block-causes: точные причины урона, которые не
+     *  наносятся игроку в сессии. */
+    private Set<EntityDamageEvent.DamageCause> sessionBlockCauses = Set.of();
+    /** Входящий урон от мобов / от игроков (fallback — protect-from-damage). */
+    private boolean sessionBlockMobDamage = false;
+    private boolean sessionBlockPlayerDamage = false;
+    /** Исходящий урон игрока в сессии по игрокам / мобам. */
+    private boolean sessionBlockDealPlayerDamage = false;
+    private boolean sessionBlockDealMobDamage = false;
+    /** Мобы полностью игнорируют игрока в сессии + радиус сброса цели. */
+    private boolean sessionMobsIgnorePlayer = false;
+    private int sessionMobsIgnoreRadius = 32;
+    /** Телепорт во время сессии: завершать сессию / запрещать жемчуг и хорус. */
+    private boolean sessionCancelOnTeleport = false;
+    private boolean sessionBlockTeleport = false;
 
     private ParticleOptions particles;
     private BossBarOptions bossbar;
@@ -276,6 +295,22 @@ public class Config {
         rebindRadius = Math.max(0, cfg.getInt("interactive.rebind-radius", 1000));
         sessionCancelOnDamage = cfg.getBoolean("interactive.damage.cancel-session", true);
         sessionProtectFromDamage = cfg.getBoolean("interactive.damage.protect-from-damage", false);
+        sessionCancelCauses = readDamageCauses("interactive.damage.cancel-causes");
+        sessionBlockCauses = readDamageCauses("interactive.damage.block-causes");
+        // Отдельные ключи переопределяют мастер-переключатель; если их нет —
+        // работает старое поведение protect-from-damage.
+        sessionBlockMobDamage = cfg.isSet("interactive.damage.block-mob-damage")
+                ? cfg.getBoolean("interactive.damage.block-mob-damage") : sessionProtectFromDamage;
+        sessionBlockPlayerDamage = cfg.isSet("interactive.damage.block-player-damage")
+                ? cfg.getBoolean("interactive.damage.block-player-damage") : sessionProtectFromDamage;
+        sessionBlockDealPlayerDamage = cfg.getBoolean("interactive.damage.block-deal-player-damage", false);
+        sessionBlockDealMobDamage = cfg.getBoolean("interactive.damage.block-deal-mob-damage", false);
+        sessionMobsIgnorePlayer = cfg.isSet("interactive.damage.mobs-ignore-player")
+                ? cfg.getBoolean("interactive.damage.mobs-ignore-player") : sessionProtectFromDamage;
+        sessionMobsIgnoreRadius = Math.max(1, Math.min(128,
+                cfg.getInt("interactive.damage.mobs-ignore-radius", 32)));
+        sessionCancelOnTeleport = cfg.getBoolean("interactive.damage.cancel-on-teleport", false);
+        sessionBlockTeleport = cfg.getBoolean("interactive.damage.block-teleport", false);
         compat = new WeCompatOptions(cfg.getConfigurationSection("compat.worldedit"));
         debug = cfg.getBoolean("debug", false);
         timeFmtTwoUnits = !"ONE".equalsIgnoreCase(cfg.getString("time-format.units", "TWO"));
@@ -461,6 +496,74 @@ public class Config {
 
     public boolean sessionProtectFromDamage() {
         return sessionProtectFromDamage;
+    }
+
+    /** Прерывает ли урон с данной причиной интерактивную сессию. */
+    public boolean sessionDamageCancels(EntityDamageEvent.DamageCause cause) {
+        return sessionCancelOnDamage
+                && (sessionCancelCauses.isEmpty() || cause == null
+                || sessionCancelCauses.contains(cause));
+    }
+
+    /** Нужно ли полностью отменить урон с данной причиной в сессии. */
+    public boolean sessionBlocksDamage(EntityDamageEvent.DamageCause cause) {
+        return cause != null && sessionBlockCauses.contains(cause);
+    }
+
+    public boolean sessionBlockMobDamage() {
+        return sessionBlockMobDamage;
+    }
+
+    public boolean sessionBlockPlayerDamage() {
+        return sessionBlockPlayerDamage;
+    }
+
+    public boolean sessionBlockDealPlayerDamage() {
+        return sessionBlockDealPlayerDamage;
+    }
+
+    public boolean sessionBlockDealMobDamage() {
+        return sessionBlockDealMobDamage;
+    }
+
+    public boolean sessionMobsIgnorePlayer() {
+        return sessionMobsIgnorePlayer;
+    }
+
+    public int sessionMobsIgnoreRadius() {
+        return sessionMobsIgnoreRadius;
+    }
+
+    public boolean sessionCancelOnTeleport() {
+        return sessionCancelOnTeleport;
+    }
+
+    public boolean sessionBlockTeleport() {
+        return sessionBlockTeleport;
+    }
+
+    /** Прочитать список Bukkit DamageCause из конфига (неизвестные — warning). */
+    private Set<EntityDamageEvent.DamageCause> readDamageCauses(String path) {
+        List<String> raw = cfg.getStringList(path);
+        if (raw == null || raw.isEmpty()) {
+            return Set.of();
+        }
+        Set<EntityDamageEvent.DamageCause> out =
+                java.util.EnumSet.noneOf(EntityDamageEvent.DamageCause.class);
+        for (String s : raw) {
+            if (s == null || s.isBlank()) {
+                continue;
+            }
+            try {
+                out.add(EntityDamageEvent.DamageCause.valueOf(
+                        s.trim().toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException ex) {
+                plugin.getLogger().warning("config.yml: " + path
+                        + " — неизвестная причина урона \"" + s.trim()
+                        + "\" (нужно имя Bukkit DamageCause, например FALL, LAVA, ENTITY_ATTACK)");
+            }
+        }
+        return out;
     }
 
     public Set<String> bannedRegions() {
