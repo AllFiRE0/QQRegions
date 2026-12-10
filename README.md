@@ -2,27 +2,27 @@
 
 <!-- Превью (картинка) -->
 <img src="https://raw.githubusercontent.com/AllFiRE0/QQRegions/main/docs/screenshots/1796811161651.jpg" alt="QQRegions Preview" width="100%" style="border-radius: 10px; max-width: 800px;">
-
 <br>
 <br>
 
-# 🛡️ QQRegions
+# QQRegions
 **Мощное и современное управление регионами поверх WorldGuard**
-
 <br>
-
 <!-- ОГРОМНАЯ КНОПКА ВИКИ -->
 <a href="https://github.com/AllFiRE0/QQRegions/wiki">
   <img src="https://img.shields.io/badge/📖_ОТКРЫТЬ_ПОЛНУЮ_ВИКИ-5865F2?style=for-the-badge&logo=github&logoColor=white" alt="Wiki" height="60">
 </a>
-
-<br><br> <!-- Отступ между кнопками -->
-
-<!-- КНОПКА ПОДДЕРЖКИ -->
 <a href="https://pay.cloudtips.ru/p/ec3af9ea" target="_blank">
   <img src="https://img.shields.io/badge/❤️_Поддержать_разработчика-FF424D?style=for-the-badge" alt="Support Developer" height="60">
 </a>
-
+<!-- МАЛЕНЬКИЕ КНОПКИ СОЦСЕТЕЙ -->
+<a href="https://t.me/AllF1RE" target="_blank">
+  <img src="https://img.shields.io/badge/Telegram-@AllF1RE-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram">
+</a>
+&nbsp;&nbsp;&nbsp; <!-- Небольшой отступ между кнопками -->
+<a href="https://discord.com/users/allf1re" target="_blank">
+  <img src="https://img.shields.io/badge/Discord-allf1re-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord">
+</a>
 <br>
 <br>
 
