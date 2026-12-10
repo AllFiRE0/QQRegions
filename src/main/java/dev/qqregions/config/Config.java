@@ -254,7 +254,8 @@ public class Config {
         disabledWorlds = new HashSet<>(lower(cfg.getStringList("restrictions.disabled-worlds")));
         bannedRegions = new HashSet<>(lower(cfg.getStringList("restrictions.banned-regions")));
 
-        namePattern = Pattern.compile(cfg.getString("region-name.regex", "[A-Za-zА-Яа-я0-9_-]{3,32}"));
+        // WorldGuard ID допускает только латиницу/цифры/_-., (кириллица недопустима)
+        namePattern = Pattern.compile(cfg.getString("region-name.regex", "[A-Za-z0-9_\\-,.]{3,32}"));
         forceLowercase = cfg.getBoolean("region-name.force-lowercase", true);
 
         ConfigurationSection ph = cfg.getConfigurationSection("placeholders");

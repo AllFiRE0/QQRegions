@@ -1146,6 +1146,9 @@ public class Wg {
         }
         try {
             DefaultDomain owners = region.getOwners();
+            DefaultDomain members = region.getMembers();
+            // Новый владелец не должен оставаться в members
+            members.removePlayer(buyer);
             for (UUID u : new ArrayList<>(owners.getUniqueIds())) {
                 if (!u.equals(buyer)) {
                     owners.removePlayer(u);
