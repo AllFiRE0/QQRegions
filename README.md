@@ -16,6 +16,13 @@
   <img src="https://img.shields.io/badge/📖_ОТКРЫТЬ_ПОЛНУЮ_ВИКИ-5865F2?style=for-the-badge&logo=github&logoColor=white" alt="Wiki" height="60">
 </a>
 
+<br><br> <!-- Отступ между кнопками -->
+
+<!-- КНОПКА ПОДДЕРЖКИ -->
+<a href="https://pay.cloudtips.ru/p/ec3af9ea" target="_blank">
+  <img src="https://img.shields.io/badge/❤️_Поддержать_разработчика-FF424D?style=for-the-badge" alt="Support Developer" height="60">
+</a>
+
 <br>
 <br>
 
