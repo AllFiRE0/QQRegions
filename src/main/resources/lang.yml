@@ -69,8 +69,8 @@ select:
   max-built: '{qqregions_prefix}&7Выделение расширено до максимума: &f{blocks} &7блоков.'
   chunk-built: '{qqregions_prefix}&7Выделено &f{chunks} &7чанков (&f{blocks} &7блоков).'
   chunk-over: '{qqregions_prefix}&7Доступно максимум &f{chunks} &8чанков.'
-  expanded: '{qqregions_prefix}&7Область расширена: &f{blocks} &7блоков.'
-  outset: '{qqregions_prefix}&7Область расширена во все стороны: &f{blocks} &7блоков.'
+  expanded: '{qqregions_prefix}&7Область расширена на &f{blocks} &7блок(ов). Проверь выделение и создай регион: &f/rg create <название>&7.'
+  outset: '{qqregions_prefix}&7Область расширена во все стороны на &f{blocks} &7блок(ов). Проверь выделение и создай регион: &f/rg create <название>&7.'
   over-limit: '{qqregions_prefix}&8Превышен лимит блоков (&f{current}&8/&f{max}&8).'
   below-min: '{qqregions_prefix}&8Область меньше минимального размера (&f{current}&8/&f{min}&8).'
   point-locked: '{qqregions_prefix}&7Точка упёрлась в ограничения.'
@@ -82,8 +82,13 @@ select:
   interactive-select-mode: ''
   # interactive-select-mode: "{qqregions_prefix}&7Режим выделения области. Активная точка: &f{point}&7."
   interactive-help: |-
-    &#bd8c8cПосле выбора углов: &f/rg select expand up 5 &#bd8c8cдобавит 5 блоков вверх.
-    &f/rg select expand down 5 &#bd8c8cдобавит 5 блоков вниз.
+    &7Вы выделяете территорию. Что можно делать:
+    &fЛКМ/ПКМ &7— поставить точки выделения.
+    &fКолесо мыши &7(в режиме выделения) — двигать точку.
+    &f/rg create <название> &7— создать регион из выделения.
+    &f/rg select expand up 5 &7— расширить вверх на 5 блоков.
+    &f/rg select expand down 5 &7— расширить вниз на 5 блоков.
+    &7Можно и в сторону: &f/rg select expand north 10
   # interactive-help: "&7&6ПКМ&8&6ЛКМ — (&fсоздать&7, &fточки&7, &fтопор&7, &fвыделить&7, &fсброс&7, &fотмена&7)."
   interactive-off: '{qqregions_prefix}&7Режим выделения выключен.'
   teleport-blocked: '{qqregions_prefix}&7Телепортация во время выделения запрещена.
@@ -273,35 +278,35 @@ help:
   line: '&f{cmd}&8: &7{desc}'
   commands:
   - usage: select
-    desc: Интерактивное выделение (без аргументов)
+    desc: Включить режим выделения (кнопки/точки)
   - usage: select pos|point <1|2>
-    desc: Установить точку выделения
+    desc: Поставить точку 1 или 2 там, где стоишь
   - usage: select max
-    desc: Максимально разрешённая область вокруг игрока
+    desc: Выделить максимум вокруг себя (по лимиту)
   - usage: select chunk [количество]
-    desc: Выделить область из чанков
+    desc: Выделить чанки вокруг (удобно для участка)
   - usage: select expand [сторона] <N>
-    desc: Расширить/сузить выделение
+    desc: Расширить/уменьшить выделение (пример: expand up 5)
   - usage: select outset <N> [h|v]
-    desc: Расширить во все стороны
+    desc: Расширить сразу во все стороны
   - usage: create <название>
-    desc: Создать территорию из выделения
+    desc: Создать приват из выделенной области
   - usage: delete [название]
-    desc: Удалить территорию, которым вы владеете
+    desc: Удалить свою территорию
   - usage: info [название]
-    desc: Информация о территории
+    desc: Открыть инфо и управление территорией
   - usage: list
-    desc: 'Мои территории: владения и участие'
+    desc: Список твоих территорий (где ты владелец/участник)
   - usage: add [member|owner] <ник> [территория]
     desc: Добавить игрока в территорию
   - usage: remove [member|owner] <ник> [территория]
     desc: Убрать игрока из территории
   - usage: flags [название]
-    desc: Меню флагов (владельцы)
+    desc: Открыть настройки флагов территории
   - usage: visible true|false [территория]
-    desc: Включить/выключить флаг подсветки территории (владелец)
+    desc: Вкл/выкл подсветку границ для территории (для владельца)
   - usage: view [территория] [particles|blocks|territory]
-    desc: Временно показать подсветку (без сохранения флага)
+    desc: Временно показать границы (без сохранения)
   - usage: select view <ник>
     desc: Посмотреть выделение другого игрока
   - usage: market flags

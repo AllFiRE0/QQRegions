@@ -132,6 +132,10 @@ public final class MarketManager {
         if (activeOn(world, region) != null) {
             return "already";
         }
+        if (!plugin.wg().isOwner(region, initiator.getUniqueId())
+                && !initiator.hasPermission("qqregions.admin")) {
+            return "not-owner";
+        }
         Offer o = new Offer(UUID.randomUUID(), Offer.Kind.SALE);
         o.world = world.getName();
         o.region = region.getId();
@@ -148,6 +152,9 @@ public final class MarketManager {
             OfflinePlayer target = Bukkit.getOfflinePlayer(targetName.trim());
             if (target.getName() == null) {
                 return "no-target";
+            }
+            if (target.getUniqueId().equals(initiator.getUniqueId())) {
+                return "self";
             }
             o.buyer = target.getUniqueId();
             long timeout = plugin.config().market().offerTimeoutMillis;
@@ -182,6 +189,10 @@ public final class MarketManager {
         if (activeOn(world, region) != null) {
             return "already";
         }
+        if (!plugin.wg().isOwner(region, initiator.getUniqueId())
+                && !initiator.hasPermission("qqregions.admin")) {
+            return "not-owner";
+        }
         Offer o = new Offer(UUID.randomUUID(), Offer.Kind.RENT);
         o.world = world.getName();
         o.region = region.getId();
@@ -200,6 +211,9 @@ public final class MarketManager {
             OfflinePlayer target = Bukkit.getOfflinePlayer(targetName.trim());
             if (target.getName() == null) {
                 return "no-target";
+            }
+            if (target.getUniqueId().equals(initiator.getUniqueId())) {
+                return "self";
             }
             o.tenant = target.getUniqueId();
             long timeout = plugin.config().market().offerTimeoutMillis;
@@ -348,6 +362,15 @@ public final class MarketManager {
         }
         if (o.kind == Offer.Kind.SALE) {
             UUID buyerId = o.buyer != null ? o.buyer : u;
+            if (buyerId.equals(o.seller)) {
+                return "self";
+            }
+            if (!plugin.wg().isOwner(r, o.seller)) {
+                o.status = Offer.Status.CANCELLED;
+                save();
+                plugin.marketHolos().refresh();
+                return "not-owner";
+            }
             if (!economy.has(buyerId, o.price)) {
                 return "no-money";
             }
@@ -363,6 +386,15 @@ public final class MarketManager {
         }
         // RENT
         UUID tenantId = o.tenant != null ? o.tenant : u;
+        if (tenantId.equals(o.owner)) {
+            return "self";
+        }
+        if (!plugin.wg().isOwner(r, o.owner)) {
+            o.status = Offer.Status.CANCELLED;
+            save();
+            plugin.marketHolos().refresh();
+            return "not-owner";
+        }
         Config.MarketOptions m = plugin.config().market();
         if (m.rentCharge == Config.MarketOptions.RentCharge.ONCE
                 || m.rentCharge == Config.MarketOptions.RentCharge.PERIOD) {
@@ -640,38 +672,42 @@ public final class MarketManager {
                 return;
             }
             for (String id : section.getKeys(false)) {
-                Offer.Kind kind;
                 try {
-                    kind = Offer.Kind.valueOf(
-                            section.getString(id + ".kind", "SALE").toUpperCase(java.util.Locale.ROOT));
-                } catch (IllegalArgumentException e) {
-                    continue;
+                    Offer.Kind kind;
+                    try {
+                        kind = Offer.Kind.valueOf(
+                                section.getString(id + ".kind", "SALE").toUpperCase(java.util.Locale.ROOT));
+                    } catch (IllegalArgumentException e) {
+                        continue;
+                    }
+                    Offer o = new Offer(UUID.fromString(id), kind);
+                    o.world = section.getString(id + ".world", "");
+                    o.region = section.getString(id + ".region", "");
+                    o.seller = uuidOf(section.getString(id + ".seller"));
+                    o.buyer = uuidOf(section.getString(id + ".buyer"));
+                    o.owner = uuidOf(section.getString(id + ".owner"));
+                    o.tenant = uuidOf(section.getString(id + ".tenant"));
+                    o.createdBy = section.getString(id + ".createdBy", "SELLER");
+                    o.price = section.getDouble(id + ".price", 0);
+                    o.periodMillis = section.getLong(id + ".periodMillis", 0);
+                    o.created = section.getLong(id + ".created", 0);
+                    o.until = section.getLong(id + ".until", 0);
+                    o.lastCharge = section.getLong(id + ".lastCharge", 0);
+                    o.listUntil = section.getLong(id + ".listUntil", 0);
+                    o.listDurationMillis = section.getLong(id + ".listDurationMillis",
+                            plugin.config().market().listDurationMillis);
+                    o.pendingUntil = section.getLong(id + ".pendingUntil", 0);
+                    o.autoRent = section.getBoolean(id + ".autoRent", plugin.config().market().autoRent);
+                    try {
+                        o.status = Offer.Status.valueOf(
+                                section.getString(id + ".status", "PENDING"));
+                    } catch (IllegalArgumentException e) {
+                        o.status = Offer.Status.PENDING;
+                    }
+                    offers.add(o);
+                } catch (Throwable t) {
+                    plugin.getLogger().warning("Пропущена битая запись market.yml: " + id + " (" + t.getMessage() + ")");
                 }
-                Offer o = new Offer(UUID.fromString(id), kind);
-                o.world = section.getString(id + ".world", "");
-                o.region = section.getString(id + ".region", "");
-                o.seller = uuidOf(section.getString(id + ".seller"));
-                o.buyer = uuidOf(section.getString(id + ".buyer"));
-                o.owner = uuidOf(section.getString(id + ".owner"));
-                o.tenant = uuidOf(section.getString(id + ".tenant"));
-                o.createdBy = section.getString(id + ".createdBy", "SELLER");
-                o.price = section.getDouble(id + ".price", 0);
-                o.periodMillis = section.getLong(id + ".periodMillis", 0);
-                o.created = section.getLong(id + ".created", 0);
-                o.until = section.getLong(id + ".until", 0);
-                o.lastCharge = section.getLong(id + ".lastCharge", 0);
-                o.listUntil = section.getLong(id + ".listUntil", 0);
-                o.listDurationMillis = section.getLong(id + ".listDurationMillis",
-                        plugin.config().market().listDurationMillis);
-                o.pendingUntil = section.getLong(id + ".pendingUntil", 0);
-                o.autoRent = section.getBoolean(id + ".autoRent", plugin.config().market().autoRent);
-                try {
-                    o.status = Offer.Status.valueOf(
-                            section.getString(id + ".status", "PENDING"));
-                } catch (IllegalArgumentException e) {
-                    o.status = Offer.Status.PENDING;
-                }
-                offers.add(o);
             }
         } catch (Throwable t) {
             plugin.getLogger().warning("Не удалось прочитать market.yml: " + t.getMessage());
