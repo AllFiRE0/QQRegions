@@ -62,9 +62,7 @@ Menus:
 #        slot: 46
 #        material: REDSTONE_TORCH
 #        name: "&eФлаги"
-#        lore:
 #          - "&7Открыть редактор флагов"
-#        commands:
 #          - "@menu:flags"
       "addplayers":
         slot: 4

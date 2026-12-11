@@ -2345,7 +2345,10 @@ public class MenuManager implements Listener {
             plugin.lang().send(p, "menu.region-not-found");
             return;
         }
-        plugin.highlight().show(p, w, r, plugin.highlight().typeOf(p));
+        plugin.highlight().show(p, w, r, plugin.highlight().typeForManual(p));
+        // Ручная подсветка также показывается на карте Diorama этому игроку —
+        // без проверки группы флага territory-visible, но цветом его роли.
+        plugin.diorama().showRegion(p, w, r, plugin.config().highlight().showMillis);
     }
 
     // ---------- поиск игроков и выбор территории ----------
@@ -2376,11 +2379,12 @@ public class MenuManager implements Listener {
         return open(p, "playersearch", ctx, 0, "owner");
     }
 
-    /** Кнопки поиска игроков: сортировка по _pdsort (az|za|balance|regions±|dist±),
-     *  без себя (игрок сам себя не добавляет). Материал кнопки — PLAYER_HEAD
-     *  (голова со скином игрока по UUID). На каждой голове: роль в
-     *  территории, клан (если JustTeams включён), баланс, количество территорий
-     *  (владелец/участник) и подсказка управления. */
+    /** Кнопки поиска игроков: сортировка по _pdsort (az|za|balance|regions±|dist±).
+     *  В список входит и сам просматривающий: админ/владелец должен находить
+     *  себя по нику (раньше строка себя скрывалась и поиск отвечал «не найден»).
+     *  Материал кнопки — PLAYER_HEAD (голова со скином игрока по UUID). На
+     *  каждой голове: роль в территории, клан (если JustTeams включён), баланс,
+     *  количество территорий (владелец/участник) и подсказка управления. */
     private List<MenuItem> playerSearchItems(Menu menu, Player viewer, Map<String, String> ctx) {
         List<MenuItem> out = new ArrayList<>();
         String worldName = ctx.get("world");
@@ -2393,11 +2397,10 @@ public class MenuManager implements Listener {
             return out;
         }
         boolean clanOn = plugin.raid().teams().enabled();
-        String self = ctx.get("player");
         List<PlayerRow> rows = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (org.bukkit.entity.Player op : Bukkit.getOnlinePlayers()) {
-            if (op.getName() == null || op.getName().equalsIgnoreCase(self)) {
+            if (op.getName() == null) {
                 continue;
             }
             seen.add(op.getUniqueId().toString());
@@ -2405,7 +2408,7 @@ public class MenuManager implements Listener {
         }
         for (org.bukkit.OfflinePlayer op : Bukkit.getOfflinePlayers()) {
             String n = op.getName();
-            if (n == null || op.getUniqueId() == null || n.equalsIgnoreCase(self)) {
+            if (n == null || op.getUniqueId() == null) {
                 continue;
             }
             if (!seen.add(op.getUniqueId().toString())) {

@@ -7,6 +7,7 @@ import com.sk89q.worldedit.regions.selector.CuboidRegionSelector;
 import dev.qqregions.QQRegions;
 import dev.qqregions.config.Config;
 import dev.qqregions.config.SelectionTemplate;
+import dev.qqregions.gui.MenuItem;
 import dev.qqregions.util.Msg;
 import dev.qqregions.wg.RegionException;
 import net.kyori.adventure.text.Component;
@@ -135,6 +136,7 @@ public class InteractSession {
                 : new ItemStack(Material.PLAYER_HEAD);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
+            MenuItem.hideVanillaTooltip(meta);
             meta.displayName(Msg.color(plugin.lang().get(nameKey)));
             List<Component> lore = lore(nameKey + "-lore");
             if (!lore.isEmpty()) {
@@ -210,6 +212,7 @@ public class InteractSession {
         ItemStack pane = new ItemStack(style.pane);
         ItemMeta meta = pane.getItemMeta();
         if (meta != null) {
+            MenuItem.hideVanillaTooltip(meta);
             meta.displayName(Msg.color(plugin.lang().get(
                     activePoint == 1 ? "select.point-pane-1" : "select.point-pane-2")));
             List<Component> lore = lore(activePoint == 1 ? "select.point-pane-1-lore" : "select.point-pane-2-lore");

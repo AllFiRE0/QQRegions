@@ -360,17 +360,19 @@ public class RegionCommand {
         java.util.UUID uuid = target.getUniqueId();
 
         boolean isOwner = plugin.wg().isOwner(region, uuid);
-        boolean isMember = plugin.wg().isMember(region, uuid);
+        boolean isMemberOnly = !isOwner && plugin.wg().isMember(region, uuid);
 
         if (add) {
-            if (owner ? isOwner : isMember) {
-                lang(p, "add.already", "target", nick, "role", plugin.lang().get("members." + (owner ? "owner" : "member")));
+            if (owner ? isOwner : (isOwner || isMemberOnly)) {
+                String role = (owner || isOwner) ? "owner" : "member";
+                lang(p, "add.already", "target", nick, "role", plugin.lang().get("members." + role));
                 return;
             }
             plugin.wg().addPlayer(p.getWorld(), region, uuid, owner);
             lang(p, owner ? "add.ok-owner" : "add.ok-member", "target", nick, "region", region.getId());
         } else {
-            if (owner ? !isOwner : !isMember) {
+            boolean present = owner ? isOwner : isMemberOnly;
+            if (!present) {
                 lang(p, "remove.not-in", "target", nick, "role", plugin.lang().get("members." + (owner ? "owner" : "member")));
                 return;
             }
@@ -719,7 +721,7 @@ public class RegionCommand {
         }
         // /region view [регион] [particles|blocks|territory]
         String regionName = args.length >= 2 && !isViewType(args[1]) ? args[1] : null;
-        String type = plugin.highlight().typeOf(p);
+        String type = plugin.highlight().typeForManual(p);
         for (int i = 1; i < args.length; i++) {
             String a = args[i];
             if (isViewType(a)) {
@@ -734,6 +736,8 @@ public class RegionCommand {
             return;
         }
         plugin.highlight().show(p, p.getWorld(), region, type);
+        plugin.diorama().showRegion(p, p.getWorld(), region,
+                plugin.config().highlight().showMillis);
         lang(p, "visible.view-shown",
                 "region", region.getId(), "type", type,
                 "seconds", String.valueOf(plugin.config().highlight().showSeconds));
@@ -896,6 +900,9 @@ public class RegionCommand {
             lang(p, "general.no-permission");
             return;
         }
+        if (worldDisabled(p)) {
+            return;
+        }
         String sub = args[0].toLowerCase(Locale.ROOT);
         if (sub.equals("market")) {
             if (args.length >= 2) {
@@ -970,7 +977,9 @@ public class RegionCommand {
             String res;
             if (action.equals("accept")) {
                 res = plugin.market().accept(o, p);
-                lang(p, "ok".equals(res) ? "market.accepted-" + sub : marketErr(res),
+                String okKey = "market.accepted-"
+                        + (o.kind == dev.qqregions.market.Offer.Kind.SALE ? "buy" : "tenant");
+                lang(p, "ok".equals(res) ? okKey : marketErr(res),
                         "region", o.region);
             } else if (action.equals("decline")) {
                 res = plugin.market().decline(o, p);
@@ -1139,6 +1148,14 @@ public class RegionCommand {
             case "no-target" -> "market.error-no-target";
             case "bad-duration" -> "market.bad-duration";
             case "not-rent" -> "market.not-rent";
+            case "not-owner" -> "market.not-owner";
+            case "self" -> "market.self";
+            case "stale-owner" -> "market.stale-owner";
+            case "not-you" -> "market.not-you";
+            case "no-money" -> "market.no-money";
+            case "no-region" -> "market.error-no-region";
+            case "no-offer" -> "market.no-offer";
+            case "not-ready" -> "market.not-ready";
             default -> "market.error-" + res;
         };
     }

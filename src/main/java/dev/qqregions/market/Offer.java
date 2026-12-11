@@ -51,6 +51,9 @@ public final class Offer {
     public long pendingUntil;
     /** Автовозврат с автопродлением: после конца аренды пере-выставить объявление. */
     public boolean autoRent = true;
+    /** Объявление создал админ для чужого региона (проверка владельца при
+     *  принятии пропускается: на момент создания владельцем был не он). */
+    public boolean adminCreated;
     public Status status = Status.PENDING;
 
     public Offer(UUID id, Kind kind) {

@@ -1,0 +1,147 @@
+# ============================================================
+#  QQRegions — меню справки (/region help, кнопки @menu:help)
+#
+#  ФОРМАТ СТРОКИ ОПИСАНИЯ:  &f/команда &8- &7описание
+#    &f — команда, &8 — разделитель, &7 — пояснение.
+#
+#  Полный текстовый список (вывод в консоль / чат) — lang.yml -> help.commands.
+#
+#  ВАЖНО ДЛЯ БУДУЩИХ ПРАВОК:
+#    help.commands — это YAML-СПИСОК. Проверка паритета языков (ParityCheck)
+#    считает только map-ключи, поэтому СПИСКИ ОНА НЕ ВИДИТ. Если добавляешь
+#    сюда кнопку с командой — продублируй строку в help.commands во всех
+#    6 lang-файлах и проверь количество записей вручную.
+#
+#  Полнота покрытия сверяется против RegionCommand.SUBCOMMANDS (18 команд).
+#  Кнопки идут одной строкой в слотах 10-16 (7 кнопок; 9 и 17 — рамка меню).
+#  Вариант "compact" намеренно оставлен пустым (только «назад»).
+# ============================================================
+config-version: 5
+update_interval: 20   # перерисовка меню каждые N тиков; 0 = выключить автообновление
+
+Menus:
+  "default":
+    priority: 5
+    permission-group: ""
+    placeholder-group: ""
+    title: "&#000000Справка по территориям"
+    size: 6
+    fill:
+      enabled: true
+      material: GRAY_STAINED_GLASS_PANE
+      name: " "
+      tooltip: false
+    buttons:
+      "back":
+        slot: 0
+        material: ARROW
+        name: "&eВернуться в {back-target}"
+        lore:
+          - "&7Вернуться в предыдущее меню"
+        commands:
+          - "@back"
+      "select":
+        slot: 10
+        material: WOODEN_AXE
+        name: "&fВыделение"
+        lore:
+          - "&f/region select &8- &7интерактивное выделение"
+          - "&f/region select pos <1|2> &8- &7отметить точку под ногами"
+          - "&f/region select max &8- &7взять крайние точки выделения"
+          - "&f/region select chunk [число] &8- &7выделить чанк (F3 + G)"
+          - "&f/region select expand [сторона] <N> &8- &7сдвинуть на N блоков"
+          - "&f/region select outset <N> [h|v] &8- &7расширить на N блоков"
+          - "&f/region select view <ник> &8- &7выделить по игроку"
+          - "&f/region select view off &8- &7выключить просмотр игрока"
+      "create-delete":
+        slot: 11
+        material: GRASS_BLOCK
+        name: "&fТерритории"
+        lore:
+          - "&f/region create <название> &8- &7создать из выделения"
+          - "&f/region delete [название] &8- &7удалить (с подтверждением)"
+          - "&f/region info [название] &8- &7карточка территории"
+          - "&f/region list &8- &7мои территории (владения и участие)"
+      "flags":
+        slot: 12
+        material: REDSTONE_TORCH
+        name: "&fФлаги"
+        lore:
+          - "&f/region flags [название] &8- &7меню флагов"
+          - "&f/region market flags &8- &7магазин флагов"
+          - "&f/region market blocks &8- &7магазин расширений"
+          - "&f/region market &8- &7меню рынка"
+      "visible":
+        slot: 13
+        material: GLOWSTONE_DUST
+        name: "&fПодсветка"
+        lore:
+          - "&f/region visible true|false [территория] &8- &7флаг подсветки"
+          - "&f/region view [территория] [particles|blocks|territory] &8- &7показать подсветку"
+          - "&f/region visible cleanup &8- &7убрать старые блоки подсветки"
+      "market-help":
+        slot: 14
+        material: GOLD_INGOT
+        name: "&fРынок и заявки"
+        lore:
+          - "&f/region sell <ник> <сумма> [территория] &8- &7выставить на продажу"
+          - "&f/region rent <ник> <сумма> <время> [территория] &8- &7сдать в аренду"
+          - "&f/region buy [территория] &8- &7купить территорию"
+          - "&f/region tenant [территория] &8- &7мои аренды и заявки"
+          - "&f/region sell <accept|decline|cancel|list> &8- &7заявки на продажу"
+          - "&f/region rent <accept|decline|cancel|list> &8- &7заявки на аренду"
+          - "&f/region rent dur <минут> [территория] &8- &7продлить аренду"
+          #- ""
+          #- "&8Служебное:"
+          #- "&f/region reload &8- &7перечитать конфиги и меню"
+          #- "&f/region help &8- &7эта справка"
+      "raid":
+        slot: 15
+        material: NETHERITE_SWORD
+        name: "&fРейд клана"
+        lore:
+          - "&f/region raid [территория] &8- &7рейд клана" #(JustTeams)
+      "manage":
+        slot: 16
+        material: PLAYER_HEAD
+        name: "&fВладельцы и участники"
+        lore:
+          - "&f/region add member <ник> [территория] &8- &7добавить участника"
+          - "&f/region add owner <ник> [территория] &8- &7добавить владельца"
+          - "&f/region remove member <ник> [территория] &8- &7убрать участника"
+          - "&f/region remove owner <ник> [территория] &8- &7убрать владельца"
+          - ""
+          - "&8member и owner можно опустить — будет участник."
+          - "&8Территорию тоже можно опустить — тогда выделенная."
+#      "market":
+#        slot: 53
+#        material: GOLD_INGOT
+#        name: "&eРынок"
+#        lore:
+#          - "&7Продажа, аренда, магазин флагов и расширений"
+#        commands:
+#          - "@menu:market"
+  "compact":
+    priority: 1
+    permission-group: ""
+    placeholder-group: ""
+    title: "&#000000Справка"
+    size: 6
+    fill:
+      enabled: true
+      material: GRAY_STAINED_GLASS_PANE
+      name: " "
+      tooltip: false
+    buttons:
+      "back":
+        slot: 0
+        material: ARROW
+        name: "&eВернуться в {back-target}"
+        commands:
+          - "@back"
+#      "market":
+#        slot: 53
+#        material: GOLD_INGOT
+#        name: "&eРынок"
+#        commands:
+#          - "@menu:market"

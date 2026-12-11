@@ -275,7 +275,7 @@ public class QQExpansion extends PlaceholderExpansion {
             case "selection_conflict_regions":
                 return conflictRegions(offline);
             case "selection_conflict_count":
-                return String.valueOf(foreignCount(offline));
+                return String.valueOf(conflictCount(offline));
             case "selection_pos1_x":
                 return selCoord(offline, 1, 0);
             case "selection_pos1_y":
@@ -1762,18 +1762,18 @@ public class QQExpansion extends PlaceholderExpansion {
         return String.valueOf(SelectStatus.heightBottom(plugin.selections().get(p), p));
     }
 
-    /** Чужие регионы, пересекающие выделение, через запятую ("" если нет). */
+    /** Регионы, блокирующие создание и пересекающие выделение ("" если нет). */
     private String conflictRegions(OfflinePlayer offline) {
         if (!(offline instanceof Player p) || !plugin.selections().has(p)) {
             return "";
         }
-        java.util.List<ProtectedRegion> foreign =
-                SelectStatus.foreignIntersecting(plugin, plugin.selections().get(p), p);
-        if (foreign.isEmpty()) {
+        java.util.List<ProtectedRegion> conflicts =
+                SelectStatus.conflicting(plugin, plugin.selections().get(p));
+        if (conflicts.isEmpty()) {
             return "";
         }
         StringBuilder sb = new StringBuilder();
-        for (ProtectedRegion r : foreign) {
+        for (ProtectedRegion r : conflicts) {
             if (sb.length() > 0) {
                 sb.append(", ");
             }
@@ -1782,11 +1782,11 @@ public class QQExpansion extends PlaceholderExpansion {
         return sb.toString();
     }
 
-    private int foreignCount(OfflinePlayer offline) {
+    private int conflictCount(OfflinePlayer offline) {
         if (!(offline instanceof Player p) || !plugin.selections().has(p)) {
             return 0;
         }
-        return SelectStatus.foreignIntersecting(plugin, plugin.selections().get(p), p).size();
+        return SelectStatus.conflicting(plugin, plugin.selections().get(p)).size();
     }
 
     private long blocks(OfflinePlayer offline) {

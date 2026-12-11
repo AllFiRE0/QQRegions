@@ -70,25 +70,19 @@ Menus:
 #        slot: 45
 #        material: GOLD_BLOCK
 #        name: "&6Расширение"
-#        lore:
 #          - "&7Пакеты площади и «+территория»"
-#        commands:
 #          - "@menu:blocks"
 #      "flagshop":
 #        slot: 46
 #        material: REDSTONE_TORCH
 #        name: "&eМагазин флагов"
-#        lore:
 #          - "&7Покупка доступных флагов"
-#        commands:
 #          - "@menu:flagshop"
 #      "myflags":
 #        slot: 53
 #        material: WRITABLE_BOOK
 #        name: "&bМои флаги"
-#        lore:
 #          - "&7Купленные в магазине флаги"
-#        commands:
 #          - "@menu:myflags"
       "help":
         slot: 8

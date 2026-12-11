@@ -2,6 +2,7 @@ package dev.qqregions.gui;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
 import com.destroystokyo.paper.profile.ProfileProperty;
+import com.google.common.collect.ImmutableMultimap;
 import dev.qqregions.QQRegions;
 import dev.qqregions.util.Msg;
 import dev.qqregions.util.Papi;
@@ -274,8 +275,7 @@ public class MenuItem {
      *  подставляется раньше — в buildHead, см. SkullResolver). */
     private void decorate(ItemStack item, ItemMeta meta, QQRegions plugin,
                           Player player, Map<String, String> ctx) {
-        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_DYE,
-                ItemFlag.HIDE_ARMOR_TRIM, ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
+        hideVanillaTooltip(meta);
         if (!tooltip) {
             try {
                 meta.setHideTooltip(true);
@@ -305,6 +305,25 @@ public class MenuItem {
         }
         meta.lore(lines);
         item.setItemMeta(meta);
+    }
+
+    /** Убрать из тултипа предмета ванильную «шумную» информацию: секцию
+     *  атрибутов («Когда в ведущей руке: +N урона» и т.п.), окрас, броневые
+     *  узоры и дополнительные подсказки. HIDE_ATTRIBUTES на новых версиях
+     *  (1.21.5+/26.x) не всегда скрывает дефолтные attribute_modifiers
+     *  инструментов/брони, поэтому дополнительно чистим сам компонент.
+     *  Предметы меню — только для показа: на бой/статы это не влияет. */
+    public static void hideVanillaTooltip(ItemMeta meta) {
+        if (meta == null) {
+            return;
+        }
+        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_DYE,
+                ItemFlag.HIDE_ARMOR_TRIM, ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
+        try {
+            meta.setAttributeModifiers(ImmutableMultimap.of());
+        } catch (Throwable ignored) {
+            // старый/нестандартный API — остаётся один HIDE_ATTRIBUTES
+        }
     }
 
     /** Предмет, который сейчас у игрока в указанном слоте (main_hand/off_hand/

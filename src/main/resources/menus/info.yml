@@ -143,10 +143,8 @@ Menus:
       #  slot: 23
       #  material: GOLD_INGOT
       #  name: "&eРынок"
-      #  lore:
       #    - "&7Приобрести территорию"
       #  permission: qqregions.market
-      #  commands:
       #    - "@menu:market"
       "delete":
         slot: 40

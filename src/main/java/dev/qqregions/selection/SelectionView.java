@@ -1,6 +1,7 @@
 package dev.qqregions.selection;
 
 import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldguard.protection.regions.ProtectedRegion;
 import dev.qqregions.QQRegions;
 import dev.qqregions.config.Config;
 import org.bukkit.Chunk;
@@ -39,6 +40,9 @@ public class SelectionView {
     private final Player player;
     /** Точки-кубики контура: ключ = позиция блока, значение = дисплей. */
     private final Map<BlockVector3, Entity> viewBlocks = new HashMap<>();
+    /** Точки, которые сейчас окрашены как конфликт (красные). Нужно, чтобы
+     *  перекрашивать только изменившиеся, а не все дисплеи каждый кадр. */
+    private final Set<BlockVector3> conflictRendered = new HashSet<>();
     private Entity viewMarker;
     private Entity viewMarker2;
     /** Цвет/блок последнего отрисованного объёма: если кадр геометрически тот же,
@@ -368,6 +372,7 @@ public class SelectionView {
         cmdHidden = false;
         lastVolColor = null;
         lastVolMat = null;
+        conflictRendered.clear();
     }
 
     /** Удаляет все спавненные сущности (выход из сессии / смена режима). */
@@ -395,6 +400,7 @@ public class SelectionView {
         timer = 0;
         lastVolColor = null;
         lastVolMat = null;
+        conflictRendered.clear();
     }
 
     // ---------- PARTICLES ----------
@@ -655,6 +661,39 @@ public class SelectionView {
             changed = true;
         }
 
+        // Конфликтные точки: точки контура, попавшие внутрь существующего
+        // региона (своего, с участием игрока или чужого — create блокирует
+        // пересечение с любым), красим красным материалом/свечением. Список
+        // регионов — тот же, что проверяет создание (Wg#intersecting): кубоиды
+        // и полигоны, включая restrictions.banned-regions вроде spawn. Админу
+        // создание не блокируется, но красные точки он видит так же.
+        //
+        // Пересчитываем только при РЕАЛЬНОМ изменении кадра: forceHeal() каждые
+        // 4 тика перерисовывает дисплеи, и гонять пересечение по всем регионам
+        // мира на каждом таком проходе не нужно. Набор конфликтов меняется
+        // только вместе с выделением/перекраской (changed => recolor).
+        Set<BlockVector3> wantConflict;
+        if (!changed) {
+            wantConflict = new HashSet<>(conflictRendered);
+        } else if (plugin.config().conflictViewEnabled()) {
+            List<ProtectedRegion> blockers = plugin.wg().intersecting(sel);
+            if (blockers.isEmpty()) {
+                wantConflict = Set.of();
+            } else {
+                wantConflict = new HashSet<>();
+                for (BlockVector3 p : points) {
+                    for (ProtectedRegion r : blockers) {
+                        if (r.contains(p)) {
+                            wantConflict.add(p);
+                            break;
+                        }
+                    }
+                }
+            }
+        } else {
+            wantConflict = Set.of();
+        }
+
         // Блок/свечение — только когда кадр менялся геометрически ИЛИ сменился
         // цвет/блок объёма (последняя точка 1/2, активная точка select): в
         // покое NBT-пакеты не гоняем, но «чистая» смена цвета перекрашивает
@@ -665,14 +704,18 @@ public class SelectionView {
                 || !Objects.equals(blockMat, lastVolMat);
         lastVolColor = color;
         lastVolMat = blockMat;
+        Material conflictMat = plugin.config().conflictViewBlock();
+        Color conflictColor = plugin.config().conflictViewColor();
         if (recolor) {
-            for (Entity e : viewBlocks.values()) {
-                if (e instanceof BlockDisplay bd) {
-                    bd.setBlock(blockMat.createBlockData());
-                    bd.setGlowColorOverride(color);
+            for (Map.Entry<BlockVector3, Entity> en : viewBlocks.entrySet()) {
+                if (en.getValue() instanceof BlockDisplay bd) {
+                    boolean bad = wantConflict.contains(en.getKey());
+                    applyStyle(bd, bad ? conflictMat : blockMat, bad ? conflictColor : color);
                 }
             }
         }
+        conflictRendered.clear();
+        conflictRendered.addAll(wantConflict);
 
         if (plugin.config().debug()) {
             // Диагностика двух южных/северных вертикальных колонок:
@@ -766,6 +809,12 @@ public class SelectionView {
             viewMarker2 = spawnViewBlock(world, pos, blockMat, color,
                     plugin.config().viewBlockScale());
         }
+    }
+
+    /** Применить материал и цвет свечения к блок-дисплею одной точки. */
+    private static void applyStyle(BlockDisplay bd, Material mat, Color glow) {
+        bd.setBlock(mat.createBlockData());
+        bd.setGlowColorOverride(glow);
     }
 
     private BlockDisplay spawnViewBlock(World world, BlockVector3 p, Material mat, Color glow, float scale) {

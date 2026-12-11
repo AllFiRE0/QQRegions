@@ -143,5 +143,4 @@ Menus:
 #        slot: 53
 #        material: GOLD_INGOT
 #        name: "&eРынок"
-#        commands:
 #          - "@menu:market"

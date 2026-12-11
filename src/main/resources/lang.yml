@@ -32,11 +32,15 @@ general:
 # Шаблоны синтаксиса команд (подставляются в general.usage после имени команды).
 # Защита от чужих инструментов выделения (WorldEdit / WorldGuard).
 compat:
-  command-overridden-suggest: '{qqregions_prefix}&7Команда &c{command} &7переименована в &f{suggest}'
-  tool-unbound: '{qqregions_prefix}&7Вместо деревянного топора, попробуйте &f/{alias} select&7.'
-  tool-blocked: '{qqregions_prefix}&7Вместо деревянного топора, попробуйте &f/{alias} select&7.'
+  command-overridden-suggest: '{qqregions_prefix}&7Команда &c{command} &7переименована
+    в &f{suggest}'
+  tool-unbound: '{qqregions_prefix}&7Вместо деревянного топора, попробуйте &f/{alias}
+    select&7.'
+  tool-blocked: '{qqregions_prefix}&7Вместо деревянного топора, попробуйте &f/{alias}
+    select&7.'
   material-blocked: '{qqregions_prefix}&7Попробуйте использовать &f/{alias} select&7.'
-  command-overridden: '{qqregions_prefix}&7Команда &f{command} &7заменена на выделение из &f/{alias} select&7.'
+  command-overridden: '{qqregions_prefix}&7Команда &f{command} &7заменена на выделение
+    из &f/{alias} select&7.'
 
 # Шаблоны синтаксиса команд (подставляются в general.usage после имени команды).
 usage:
@@ -54,16 +58,17 @@ usage:
   visible: true|false [территория]
 
 select:
-  point-1: '#b34b00точка 1'
-  point-2: '#004d1fточка 2'
+  point-1: '#ccc752точка 1'
+  point-2: '#5ce661точка 2'
   pos-set: '{qqregions_prefix}&7{point} &7установлена: &f({x}&7, &f{y}&7, &f{z}&7)'
-  pos-set-1: '{qqregions_prefix}&7{point} &7установлена: #b34b00({x}&7, #b34b00{y}&7,
-  # b34b00{z}&7)'
-  pos-set-2: '{qqregions_prefix}&7{point} &7установлена: #004d1f({x}&7, #004d1f{y}&7,
-  # 004d1f{z}&7)'
+  pos-set-1: '{qqregions_prefix}&7{point} &7установлена: &#ccc752({x}&7, &#ccc752{y}&7,
+    &#ccc752{z}&7)'
+  pos-set-2: '{qqregions_prefix}&7{point} &7установлена: &#5ce661({x}&7, &#5ce661{y}&7,
+    &#5ce661{z}&7)'
   reset: '{qqregions_prefix}&7Выделение сброшено.'
   # Прежние точки были дальше {radius} блоков (или в другом мире) — границы сброшены целиком.
-  dropped-far: '{qqregions_prefix}&7Прежнее выделение было дальше &f{radius} &7блоков — границы сброшены.'
+  dropped-far: '{qqregions_prefix}&7Прежнее выделение было дальше &f{radius} &7блоков
+    — границы сброшены.'
   cleared: '{qqregions_prefix}&7Выделение очищено.'
   none: '{qqregions_prefix}&7Сначала выделите область.'
   max-built: '{qqregions_prefix}&7Выделение расширено до максимума: &f{blocks} &7блоков.'
@@ -81,9 +86,9 @@ select:
   # Чтобы включить — раскомментируй строку ниже и напиши свой текст.
   interactive-select-mode: ''
   # interactive-select-mode: "{qqregions_prefix}&7Режим выделения области. Активная точка: &f{point}&7."
-  interactive-help: |-
-    &#bd8c8cПосле выбора углов: &f/rg select expand up 5 &#bd8c8cдобавит 5 блоков вверх.
-    &f/rg select expand down 5 &#bd8c8cдобавит 5 блоков вниз.
+  interactive-help: '' # |-
+  #  &#bd8c8cПосле выбора углов: &f/rg select expand up 5 &#bd8c8cдобавит 5 блоков вверх.
+  #  &f/rg select expand down 5 &#bd8c8cдобавит 5 блоков вниз.
   # interactive-help: "&7&6ПКМ&8&6ЛКМ — (&fсоздать&7, &fточки&7, &fтопор&7, &fвыделить&7, &fсброс&7, &fотмена&7)."
   interactive-off: '{qqregions_prefix}&7Режим выделения выключен.'
   teleport-blocked: '{qqregions_prefix}&7Телепортация во время выделения запрещена.
@@ -104,86 +109,88 @@ select:
   - '&7английский, цифры, &f_ &7и &f-&7,'
   - '&7от &f3 &7до &f32 &7символов.'
   - ''
-  - '&6ЛКМ&8/&6ПКМ &7— ввести название в чат.'
-  button-point-1: '#b34b00Поставить угол 1'
+  - '&#b3937dНажмите чтобы ввести название в чат.'
+  button-point-1: '#ccc752Поставить угол 1'
   button-point-1-lore:
-  - '#b34b00Установить точку 1 (верхнюю).'
+  - '#7Установить &#004d1fточку 1 &8(верхнюю).'
   - ''
   - '&7Оранжевая кнопка — верхняя граница.'
   - ''
   - '&7Берётся блок по прицелу (до &f1000 &7блоков),'
   - '&7иначе — позиция игрока.'
   - ''
-  - '&6ЛКМ&8/&6ПКМ &7кнопкой в руке — установить.'
-  button-point-2: '#004d1fПоставить угол 2'
+  - '&#ccc752ЛКМ&8/&#5ce661ПКМ &#b3937dкнопкой в руке чтобы установить.'
+  button-point-2: '#5ce661Поставить угол 2'
   button-point-2-lore:
-  - '#004d1fУстанавливает точку 2 (нижнюю).'
+  - '&7Установить &#5ce661точку 2 &8(нижнюю).'
   - ''
   - '&7Зелёная кнопка — нижняя граница.'
   - ''
   - '&7Берётся блок по прицелу (до &f1000 &7блоков),'
   - '&7иначе — позиция под ногами.'
   - ''
-  - '&6ЛКМ&8/&6ПКМ &7кнопкой в руке — установить.'
+  - '&#ccc752ЛКМ&8/&#5ce661ПКМ &#b3937dкнопкой в руке чтобы установить.'
   button-point: <gradient:#ffa500:#ff6a00>Поставить углы по прицелу</gradient>
   button-point-lore:
   - '&7Выделить облась на расстоянии'
-  - '&6ЛКМ &7— &6точка 1&7, &6ПКМ &7— &2точка 2&7.'
+  - '&#ccc752ЛКМ &8— &7точка &#ccc7521'
+  - '&#5ce661ПКМ &8— &7точка #5ce6612'
   - ''
-  - '&7Берётся блок по прицелу (до &f1000 &7блоков),'
+  - '&7Берётся блок по прицелу &8(до 1000 блоков)'
   - '&7иначе — позиция под ногами.'
   - ''
-  - '&6ЛКМ&8/&6ПКМ &7— установить.'
+  - '&#ccc752ЛКМ&8/&#5ce661ПКМ &8— &#b3937dустановить.'
   button-axe: <gradient:#b4785a:#7a4a33>Поставить углы топором</gradient>
   button-axe-lore:
   - '&7Классический топор для выделения области:'
-  - '&6ЛКМ &7— &6точка 1&7, &6ПКМ &7— &2точка 2&7.'
+  - '&#ccc752ЛКМ &8— &7точка &#ccc7521'
+  - '&#5ce661ПКМ &8— &7точка #5ce6612'
   - ''
   - '&7Точка ставится на блок, по которому'
   - '&7кликнули &8(блок рядом с вами).'
   - ''
-  - '&6Клик &7по блоку — установить.'
+  - '&#b3937dКлик по блоку чтобы установить.'
   button-select: <gradient:#ffe600:#ffb300>Изменить размер и высоту</gradient>
   button-select-lore:
   - '&7Выделите область для территории с помощью'
   - '&7колеса мыши или клавишами &f4&8/&f6.'
   - ''
-  - '&6ЛКМ &7пустой рукой — сменить точку'
+  - '&#ccc752ЛКМ &7пустой рукой — сменить точку'
   - '&7выделения на &61 &7или &22&7.'
-  - '&cShift &8+ &6ЛКМ &7— подтвердить'
+  - '&cShift &8+ &#ccc752ЛКМ &7— подтвердить'
   - '&7выделение обеих точек и перейти'
   - '&7к вводу названия или отмены.'
   - ''
-  - '&6Оранжевая точка &7— верхняя точка'
-  - '&2Зелёная &7— нижняя точка'
+  - '&#ccc752Желтая &7— верхняя точка'
+  - '&#5ce661Зелёная &7— нижняя точка'
   - ''
-  - '&8Смотрите в нужную сторону и перемещайте'
-  - '&8выбраную точку колесом мыши'
+  - '&#b3937dСмотрите в нужную сторону и перемещайте'
+  - '&#b3937dвыбраную точку колесом мыши'
   button-reset: <gradient:#ffa500:#ff6a00>Выбрать границы заново</gradient>
   button-reset-lore:
   - '&7Сбросить выделеную область.'
   - ''
-  - '&6ЛКМ&8/&6ПКМ &7— сбросить.'
+  - '&#b3937dНажмите чтобы сбросить выделение.'
   button-cancel: <gradient:#ff5555:#ff0000>Выйти из выделения</gradient>
   button-cancel-lore:
   - '&7Выйти из режима выделения'
   - '&7и вернуть инвентарь.'
   - ''
-  - '&6ЛКМ&8/&6ПКМ &7— выйти.'
-  point-pane-1: '#b34b00Двигать угол 1 колесом'
-  point-pane-2: '#004d1fДвигать угол 2 колесом'
+  - '&#b3937dНажмите чтобы выйти.'
+  point-pane-1: '#ccc752Двигать угол 1 колесом'
+  point-pane-2: '#5ce661Двигать угол 2 колесом'
   point-pane-1-lore:
-  - '&7Активная точка: #b34b00точка 1&7.'
+  - '&7Активная точка: #004d1fточка 1&7.'
   - ''
-  - '&6Колесо мыши &7— двигать точку'
-  - '&cShift &8+ &6ЛКМ &7— завершить.'
-  - '&6ЛКМ &7чтобы сменить на #004d1fточку 2&7.'
+  - '&6Колесо мыши &8— двигать точку'
+  - '&cShift &8+ &#004d1fЛКМ &8— завершить.'
+  - '&#004d1fЛКМ &7чтобы сменить на #5ce661точку 2&7.'
   point-pane-2-lore:
-  - '&7Активная точка: #004d1fточка 2&7.'
+  - '&7Активная точка: #5ce661точка 2&7.'
   - ''
-  - '&6Колесо мыши &7— двигать точку'
-  - '&cShift &8+ &6ЛКМ &7— завершить.'
-  - '&6ЛКМ &7чтобы сменить на #b34b00точку 1&7.'
+  - '&6Колесо мыши &8— двигать точку'
+  - '&cShift &8+ &#5ce661ЛКМ &8— завершить.'
+  - '&#5ce661ЛКМ &7чтобы сменить на #004d1fточку 1&7.'
   view-set: '{qqregions_prefix}&7Просмотр выделения игрока #b3b07d{target}&7. &6ЛКМ/&6ПКМ
     — сменить, колесо — двигать.'
   view-offline: '{qqregions_prefix}&7Игрок #b3b07d{target} &7не в сети.'
@@ -201,7 +208,8 @@ create:
   ok: '{qqregions_prefix}&7Территория #59806f{region} &7создана в мире &7{world}&7.
     (&7{blocks} &7блоков)'
   already-exists: '{qqregions_prefix}&8Территория #59806f{region} &8уже существует.'
-  conflict: '{qqregions_prefix}&7Нельзя создать территорию: выделение пересекает территорию #59806f{region}&7. Создание поверх другого региона запрещено.'
+  conflict: '{qqregions_prefix}&7Нельзя создать территорию: выделение пересекает территорию
+    #59806f{region}&7. Создание поверх другого региона запрещено.'
   fail: '{qqregions_prefix}&8Не удалось создать территорию, &7{error}'
   none: '{qqregions_prefix}&7Сначала выделите область &8(&#8f5959/{alias} help&8).'
   banned: '{qqregions_prefix}&7Территорию #59806f{region} &7нельзя редактировать.'
@@ -219,18 +227,18 @@ delete:
   fail: '{qqregions_prefix}&7Не удалось удалить территорию: &#8f5959{error}'
 
 add:
-  ok-member: '{qqregions_prefix}&7Игрок #b3b07d{target} &7добавлен в участники территории
-  # 59806f{region}&7.'
-  ok-owner: '{qqregions_prefix}&7Игрок #b3b07d{target} &7добавлен во владельцы территории
-  # 59806f{region}&7.'
+  ok-member: '{qqregions_prefix}&7Игрок &#b3b07d{target} &7добавлен в участники территории
+    &#59806f{region}&7.'
+  ok-owner: '{qqregions_prefix}&7Игрок &#b3b07d{target} &7добавлен во владельцы территории
+    &#59806f{region}&7.'
   already: '{qqregions_prefix}&7Игрок #b3b07d{target} &7уже является &f{role}&7.'
   not-allowed: '{qqregions_prefix}&7Вы не можете редактировать территорию #59806f{region}&7.'
 
 remove:
-  ok-member: '{qqregions_prefix}&7Игрок #b3b07d{target} &7удалён из участников территории
-  # 59806f{region}&7.'
-  ok-owner: '{qqregions_prefix}&7Игрок #b3b07d{target} &7удалён из владельцев территории
-  # 59806f{region}&7.'
+  ok-member: '{qqregions_prefix}&7Игрок &#b3b07d{target} &7удалён из участников территории
+    &#59806f{region}&7.'
+  ok-owner: '{qqregions_prefix}&7Игрок &#b3b07d{target} &7удалён из владельцев территории
+    &#59806f{region}&7.'
   not-in: '{qqregions_prefix}&7Игрок #b3b07d{target} &7не является &f{role}&7.'
   last-owner: '{qqregions_prefix}&7Нельзя удалить последнего владельца территории.'
   not-allowed: '{qqregions_prefix}&7Вы не можете редактировать территорию #59806f{region}&7.'
@@ -334,6 +342,9 @@ help:
     desc: Доступ только администратору.
 
 market:
+  self: '{qqregions_prefix}&8Нельзя заключить сделку с самим собой.'
+  stale-owner: '{qqregions_prefix}&8Продавец больше не владеет территорией — предложение
+    снято.'
   disabled: '{qqregions_prefix}&8Рынок отключён в конфиге (market.enabled: false).'
   economy-off: '{qqregions_prefix}&8Экономика (Vault) недоступна — рынок выключен.'
   no-region: '{qqregions_prefix}&7Нужно находиться внутри территории или указать название.'
@@ -346,11 +357,9 @@ market:
     предложение.'
   not-found: '{qqregions_prefix}&7Предложение не найдено.'
   sale-offer-made: '{qqregions_prefix}&7Предложение о продаже #59806f{region} &7отправлено
-  # b3b07d{target}&7 — он увидит его в меню рынка. Цена: &f{price} {price-symbol}'
+    &#b3b07d{target}&7 — он увидит его в меню рынка. Цена: &f{price} {price-symbol}'
   rent-offer-made: '{qqregions_prefix}&7Предложение об аренде #59806f{region} &7отправлено
-  # b3b07d{target}&7. Цена: &f{price} {price-symbol}'
-  # b3b07d{target}&7 — он увидит его в меню рынка. Цена: &f{price} {price-symbol}'
-  # b3b07d{target}&7. Цена: &f{price} {price-symbol}'
+    &#b3b07d{target}&7. Цена: &f{price} {price-symbol}'
   sale-offer-sent: '{qqregions_prefix}&7Вам предложено купить территорию #59806f{region}&7
     за &f{price} {price-symbol}&7. Инициатор: #b3b07d{initiator}'
   rent-offer-sent: '{qqregions_prefix}&7Вам предложено арендовать территорию #59806f{region}&7
@@ -360,7 +369,7 @@ market:
   offer-relisted: '{qqregions_prefix}&7Срок приватного предложения по территории #59806f{region}
     &7истек — объявление перевыставлено публично по той же цене.'
   offer-timeout-cancelled: '{qqregions_prefix}&7Срок приватного предложения по территории
-  # 59806f{region} &7истек — объявление снято с рынка.'
+    &#59806f{region} &7истек — объявление снято с рынка.'
   sale-listed: '{qqregions_prefix}&7Объявление о продаже #59806f{region} &7выставлено
     на рынок. Цена: &f{price} {price-symbol}&7. Любой игрок может купить.'
   rent-listed: '{qqregions_prefix}&7Объявление об аренде #59806f{region} &7выставлено
@@ -441,13 +450,18 @@ menu:
   gps-disabled: '{qqregions_prefix}&8GPS отключён на сервере.'
   gps-no-permission-other: '{qqregions_prefix}&8Задавать GPS другому игроку может
     только админ.'
-  gps-started-timed: '{qqregions_prefix}&7GPS до территории &f{region}&7 запущен на &f{time}&7.'
+  gps-started-timed: '{qqregions_prefix}&7GPS до территории &f{region}&7 запущен на
+    &f{time}&7.'
   gps-stopped: '{qqregions_prefix}&7GPS остановлен.'
   gps-stopped-other: '{qqregions_prefix}&7GPS игрока &f{player}&7 остановлен.'
-  gps-bad-time: '{qqregions_prefix}&8Неверное время &f{time}&8. Примеры: 30s, 5m, 2h, 1d, 1w.'
-  gps-bad-color: '{qqregions_prefix}&8Неверный цвет &f{color}&8. Примеры: -c:#55FF55, -c:AQUA.'
-  gps-not-yours: '{qqregions_prefix}&8Территория &f{region}&8 не ваша: GPS доступен только к своим территориям.'
-  gps-other-world: '{qqregions_prefix}&8Территория &f{region}&8 находится в другом мире (&f{world}&8) — GPS не работает между мирами.'
+  gps-bad-time: '{qqregions_prefix}&8Неверное время &f{time}&8. Примеры: 30s, 5m,
+    2h, 1d, 1w.'
+  gps-bad-color: '{qqregions_prefix}&8Неверный цвет &f{color}&8. Примеры: -c:#55FF55,
+    -c:AQUA.'
+  gps-not-yours: '{qqregions_prefix}&8Территория &f{region}&8 не ваша: GPS доступен
+    только к своим территориям.'
+  gps-other-world: '{qqregions_prefix}&8Территория &f{region}&8 находится в другом
+    мире (&f{world}&8) — GPS не работает между мирами.'
   flag-input-prompt: '{qqregions_prefix}&7Введите значение флага &f{flag}&7 в чат.
     Сейчас: &f{value}&7. Пусто или &fcancel&7 — отмена.'
   flag-input-cancelled: '{qqregions_prefix}&7Ввод значения отменён.'
@@ -469,7 +483,8 @@ menu:
   teleport-owner-only: '{qqregions_prefix}&7Телепорт доступен только владельцам.'
   teleport-fail: '{qqregions_prefix}&7Не удалось телепортироваться.'
   # Флаг teleport-owners куплен, но не включён (или не куплен вовсе) на регионе.
-  teleport-flag-required: 'actionbar:60!&cНа этой территории небыл установлен флаг телепортаций'
+  teleport-flag-required: actionbar:60!&cНа этой территории небыл установлен флаг
+    телепортаций
   region-not-found: '{qqregions_prefix}&7Территория не найдена.'
   participants-owner-only: '{qqregions_prefix}&7Управление участниками доступно только
     владельцам.'
@@ -726,9 +741,10 @@ guard:
     Попробуйте позже.'
 
 select-status:
-  command-overridden-suggest: '{qqregions_prefix}&7Команда &c{command} &7переименована в &f{suggest}'
+  command-overridden-suggest: '{qqregions_prefix}&7Команда &c{command} &7переименована
+    в &f{suggest}'
   # Цвет {value-color} боссбара/статуса, когда выделение упёрлось в лимит.
   value-full: '&8'
-  # Слова «да»/«нет» для заполнителей {conflict} и {conflict-regions} в доп. инфе.
   'true': да
   'false': нет
+  # Слова «да»/«нет» для заполнителей {conflict} и {conflict-regions} в доп. инфе.

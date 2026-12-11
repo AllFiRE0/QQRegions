@@ -1,0 +1,380 @@
+# ============================================================
+#  QQRegions — информационное меню территории (/territory info)
+#
+#  Шаблоны выбираются по роли игрока в территории (role-required):
+#    owner  — владелец: всё + флаги + управление игроками + телепорт
+#    member — участник: база + списки, без флагов
+#    other  — посторонний: только базовая информация
+#  Любой шаблон с пустым role-required подходит любой роли.
+#
+#  Переменные: {region} {world} {player} {role} {owners} {members}
+#              {type} {area} {volume} {priority} {status}
+#              {my-regions} {max-regions} {max-blocks} — лимиты игрока
+#  Рейд-кнопка: {raid-clan} {raid-balance} {raid-balance-symbol} {raid-online} {raid-total}
+#               {raid-in-region} {raid-needed}
+#
+#  Псевдокоманды: @page:prev/@page:next, @menu:<имя>, @teleport,
+#                 asConsole!..., asPlayer!..., close
+# ============================================================
+config-version: 4
+update_interval: 20   # перерисовка меню каждые N тиков; 0 = выключить автообновление
+
+Menus:
+  "owner":
+    role-required: owner
+    priority: 30
+    permission-group: ""            # шаблон владельца (или свой перм)
+    placeholder-group: ""
+    title: "&#000000Инфо о ({region})"
+    size: 6
+    fill:
+      enabled: true
+      material: GRAY_STAINED_GLASS_PANE
+      name: " "
+      tooltip: false
+    buttons:
+      "home":
+        slot: 0
+        material: ARROW
+        name: "&eВернуться в главное меню"
+        lore:
+          - "&7Открыть главное меню территорий"
+        commands:
+          - "@menu:main"
+      "region":
+        slot: 11
+        material: NAME_TAG
+        name: "&7Территория: #59806f{region}"
+        lore:
+          - "&7Ваша роль: &eВладелец"
+          - "&7Мир: &f{world}"
+          - "&7Приоритет: &f{priority}"
+          - " "
+          #- "&7Тип: &f{type}"
+          #- "&7Статус: &a{status}"
+          - "&7Площадь: &f{area} &7блоков" 
+          - "&7Объём: &f{volume} &7блоков"
+          - "&7Ваших территорий: &f{my-regions}&7/&f{max-regions}"
+          - "&7Доступно в области: &f{max-blocks}"
+      #"people":
+      #  slot: 20
+      #  material: PLAYER_HEAD
+      #  name: "&fИгроки территории"
+      #  lore:
+      #    - "&7Владельцы:"
+      #    - "&#ccbf8f{owners}"
+      #    - "&7Участники:"
+      #    - "&#7db389{members}"
+      #"addmember":
+      #  slot: 13
+      #  material: LIME_DYE
+      #  name: "&aДобавить участника"
+      #  lore:
+      #    - "&7Найти игрока по нику и выдать"
+      #    - "&7право участника территории"
+      #  commands:
+      #    - "@menu:playersearch"
+      #"addowner":
+      #  slot: 14
+      #  material: GOLD_INGOT
+      #  name: "&6Добавить владельца"
+      #  lore:
+      #    - "&7Найти игрока по нику и выдать"
+      #    - "&6право владельца территории"
+      #    - "&8Владелец может удалить территорию"
+      #  commands:
+      #    - "@menu:playersearch"
+      #"manageplayers":
+      #  slot: 15
+      #  material: WRITABLE_BOOK
+      #  name: "&eСписок и удаление"
+      #  lore:
+      #    - "&7Открыть список владельцев и участников,"
+      #    - "&7нажмите на голову, чтобы убрать"
+      #  commands:
+      #    - "@menu:players"
+      "flags":
+        slot: 13
+        material: REDSTONE_TORCH
+        name: "&eФлаги"
+        lore:
+          - "&7Открыть редактор флагов"
+        commands:
+          - "@menu:flags"
+      "players":
+        slot: 20
+        material: PLAYER_HEAD
+        name: "&6Участники территории"
+        lore:
+          - "&7Здесь вы сможете добавить или"
+          - "&7удалить участников/владельцев"
+          - ""
+          - "&eСейчас в {region} "
+          - "&7Владельцы:"
+          - "&#ccbf8f{owners}"
+          - "&7Участники:"
+          - "&#7db389{members}"
+        commands:
+          - "@menu:players"
+      "teleport":
+        slot: 15
+        material: ENDER_PEARL
+        name: "&eТелепорт"
+        lore:
+          - "&7Переместиться в центр территории"
+          - "&7(нужен купленный и включённый"
+          - "&7флаг «Телепорт к владениям»)"
+        # Кнопка видна всем владельцам (и админам) — а не только админам:
+        # реальная проверка «можно ли на самом деле телепортироваться» идёт
+        # по флагу teleport-owners внутри @teleport (см. teleportToRegion()
+        # в MenuManager.java). qqregions.use — базовое право (default: true).
+        permission: qqregions.use
+        commands:
+          - "@teleport"
+      "highlight":
+        slot: 22
+        material: GLOWSTONE_DUST
+        name: "&eПодсветка границ"
+        lore:
+          - "&7Показать границы территории"
+        commands:
+          - "@highlight"
+      #"market":
+      #  slot: 23
+      #  material: GOLD_INGOT
+      #  name: "&eРынок"
+      #  lore:
+      #    - "&7Приобрести территорию"
+      #  permission: qqregions.market
+      #  commands:
+      #    - "@menu:market"
+      "delete":
+        slot: 40
+        material: BARRIER
+        name: "&4&lУдалить территорию"
+        lore:
+          - "&cУдаляет территорию, участников"
+          - "&cвладельцев, флаги, защиту и т.п."
+          #- "&8Подтверждение откроется отдельно"
+        permission: qqregions.delete
+        role-required: owner
+        commands:
+          - "@menu:confirmdelete"
+      "raid":
+        slot: 24
+        material: NETHERITE_SWORD
+        name: "&8Рейд клана"
+        lore:
+          - "&7Клан: &f{raid-clan}"
+          - "&7Баланс клана: &f{raid-balance} {raid-balance-symbol}"
+          - "&7Онлайн клана: &f{raid-online}&7/&f{raid-total}"
+          - "&7На территории: &f{raid-in-region}&7/&f{raid-needed}"
+          - "&8Требуется состоять в клане."
+        permission: qqregions.raid
+        role-required: other
+        commands:
+          - "@raid:start"
+      "help":
+        slot: 8
+        material: BOOK
+        name: "&eСправка"
+        lore:
+          - "&7Выделение, территория, флаги,"
+          - "&7подсветка, рынок, аренда, рейды"
+        commands:
+          - "@menu:help"
+
+  # ------------------------------------------------------------
+  #  УЧАСТНИК: без флагов, телепорта, удаления, рынка и рейда
+  #  (как и в старом меню). Игроков может только просматривать.
+  # ------------------------------------------------------------
+  "member":
+    role-required: member
+    priority: 20
+    permission-group: ""
+    placeholder-group: ""
+    title: "&#000000Инфо о ({region})"
+    size: 6
+    fill:
+      enabled: true
+      material: GRAY_STAINED_GLASS_PANE
+      name: " "
+      tooltip: false
+    buttons:
+      "home":
+        slot: 0
+        material: ARROW
+        name: "&eВернуться в главное меню"
+        lore:
+          - "&7Открыть главное меню территорий"
+        commands:
+          - "@menu:main"
+      "region":
+        # старое
+        #slot: 10
+        # новое
+        slot: 11
+        material: NAME_TAG
+        name: "&7Территория: #59806f{region}"
+        lore:
+          - "&7Ваша роль: &aУчастник"
+          - "&7Мир: &f{world}"
+          - "&7Приоритет: &f{priority}"
+          - " "
+          #- "&7Тип: &f{type}"
+          #- "&7Статус: &a{status}"
+          - "&7Площадь: &f{area} &7блоков" 
+          - "&7Объём: &f{volume} &7блоков"
+          - "&7Ваших территорий: &f{my-regions}&7/&f{max-regions}"
+          - "&7Доступно в области: &f{max-blocks}"
+      # старое: отдельная кнопка со списком игроков (теперь список внутри "players", как у owner)
+      #"people":
+      #  slot: 11
+      #  material: PLAYER_HEAD
+      #  name: "&fИгроки территории"
+      #  lore:
+      #    - "&7Владельцы:"
+      #    - "&#ccbf8f{owners}"
+      #    - "&7Участники:"
+      #    - "&#7db389{members}"
+      "players":
+        # старое
+        #slot: 20
+        # новое
+        slot: 13
+        material: PLAYER_HEAD
+        # старое
+        #name: "&eИгроки"
+        # новое
+        name: "&6Участники территории"
+        # старое
+        #lore:
+        #  - "&7Просмотр владельцев и участников"
+        # новое (только просмотр, без добавления/удаления)
+        lore:
+          - "&7Здесь вы сможете посмотреть"
+          - "&7владельцев и участников"
+          - ""
+          - "&eСейчас в {region} "
+          - "&7Владельцы:"
+          - "&#ccbf8f{owners}"
+          - "&7Участники:"
+          - "&#7db389{members}"
+        commands:
+          - "@menu:players"
+      "highlight":
+        # старое
+        #slot: 21
+        # новое
+        slot: 15
+        material: GLOWSTONE_DUST
+        name: "&eПодсветка границ"
+        lore:
+          - "&7Показать границы территории"
+        commands:
+          - "@highlight"
+      "help":
+        slot: 8
+        material: BOOK
+        name: "&eСправка"
+        lore:
+          - "&7Выделение, территория, флаги,"
+          - "&7подсветка, рынок, аренда, рейды"
+        commands:
+          - "@menu:help"
+
+  # ------------------------------------------------------------
+  #  ПОСТОРОННИЙ: только базовая информация, подсветка и рейд.
+  #  Меню "players" ему недоступно (как и раньше), поэтому
+  #  список игроков остаётся отдельной кнопкой без команд.
+  # ------------------------------------------------------------
+  "other":
+    role-required: other
+    priority: 10
+    permission-group: ""
+    placeholder-group: ""
+    title: "&#000000Инфо о ({region})"
+    size: 6
+    fill:
+      enabled: true
+      material: GRAY_STAINED_GLASS_PANE
+      name: " "
+      tooltip: false
+    buttons:
+      "home":
+        slot: 0
+        material: ARROW
+        name: "&eВернуться в главное меню"
+        lore:
+          - "&7Открыть главное меню территорий"
+        commands:
+          - "@menu:main"
+      "region":
+        # старое
+        #slot: 10
+        # новое
+        slot: 11
+        material: NAME_TAG
+        name: "&7Территория: #59806f{region}"
+        lore:
+          - "&7Мир: &f{world}"
+          - " "
+          #- "&7Тип: &f{type}"
+          #- "&7Статус: &a{status}"
+          - "&7Площадь: &f{area} &7блоков" 
+          - "&7Объём: &f{volume} &7блоков"
+      "people":
+        # старое
+        #slot: 11
+        # новое (на месте кнопки "players" у owner/member)
+        slot: 13
+        material: PLAYER_HEAD
+        # старое
+        #name: "&fИгроки территории"
+        # новое
+        name: "&6Участники территории"
+        lore:
+          - "&7Владельцы:"
+          - "&#ccbf8f{owners}"
+          - "&7Участники:"
+          - "&#7db389{members}"
+      "highlight":
+        # старое
+        #slot: 20
+        # новое
+        slot: 15
+        material: GLOWSTONE_DUST
+        name: "&eПодсветка границ"
+        lore:
+          - "&7Показать границы территории"
+        commands:
+          - "@highlight"
+      "raid":
+        # старое
+        #slot: 19
+        # новое
+        slot: 31
+        material: NETHERITE_SWORD
+        name: "&8Рейд клана"
+        lore:
+          - "&7Клан: &f{raid-clan}"
+          - "&7Баланс клана: &f{raid-balance} {raid-balance-symbol}"
+          - "&7Онлайн клана: &f{raid-online}&7/&f{raid-total}"
+          - "&7На территории: &f{raid-in-region}&7/&f{raid-needed}"
+          # старое
+          #- "&7Требуется состоять в клане."
+          # новое
+          - "&8Требуется состоять в клане."
+        permission: qqregions.raid
+        role-required: other
+        commands:
+          - "@raid:start"
+      "help":
+        slot: 8
+        material: BOOK
+        name: "&eСправка"
+        lore:
+          - "&7Выделение, территория, флаги,"
+          - "&7подсветка, рынок, аренда, рейды"
+        commands:
+          - "@menu:help"

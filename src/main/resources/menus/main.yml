@@ -93,17 +93,13 @@ Menus:
       #  slot: 15
       #  material: WRITABLE_BOOK
       #  name: "&bМои флаги"
-      #  lore:
       #    - "&7Купленные в магазине флаги"
-      #  commands:
       #    - "@menu:myflags"
       #"flagshop":
       #  slot: 16
       #  material: REDSTONE_TORCH
       #  name: "&eМагазин флагов"
-      #  lore:
       #    - "&7Покупка доступных флагов"
-      #  commands:
       #    - "@menu:flagshop"
       "help":
         slot: 8

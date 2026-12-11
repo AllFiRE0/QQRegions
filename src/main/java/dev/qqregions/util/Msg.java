@@ -201,6 +201,23 @@ public final class Msg {
                     continue;
                 }
             }
+            // Перенос строки в lang.yml внутри кавычек превращается в пробел:
+            // "# 59806f{region}" (а не "#59806f{region}"). Считаем такой токен
+            // тем же цветом, иначе игрок видит сырой "# 59806f" в сообщении.
+            if (c == '#') {
+                int j = i + 1;
+                while (j < n && (s.charAt(j) == ' ' || s.charAt(j) == '\t')) {
+                    j++;
+                }
+                if (j > i + 1 && j + 6 <= n) {
+                    String hex = s.substring(j, j + 6);
+                    if (isHex(hex)) {
+                        sb.append(mini ? "<#" + hex + ">" : "&#" + hex);
+                        i = j + 6;
+                        continue;
+                    }
+                }
+            }
             sb.append(c);
             i++;
         }

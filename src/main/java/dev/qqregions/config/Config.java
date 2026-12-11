@@ -73,6 +73,11 @@ public class Config {
     private int viewDotsPerEdge = 16;
     private int viewMaxBlocks = 500;
     private float viewBlockScale = 0.35f;
+    /** interactive.conflict-view.*: красить точки контура выделения, попавшие
+     *  в существующий регион (пересечение), красным цветом/материалом. */
+    private boolean conflictViewEnabled = true;
+    private Color conflictViewColor = Color.fromRGB(0xff0000);
+    private Material conflictViewBlock = Material.RED_CONCRETE;
     private boolean commandSelectionView = true;
     private int viewHideAfter = 5;
     private int viewHideDistance = 0;
@@ -254,7 +259,10 @@ public class Config {
         disabledWorlds = new HashSet<>(lower(cfg.getStringList("restrictions.disabled-worlds")));
         bannedRegions = new HashSet<>(lower(cfg.getStringList("restrictions.banned-regions")));
 
-        namePattern = Pattern.compile(cfg.getString("region-name.regex", "[A-Za-zА-Яа-я0-9_-]{3,32}"));
+        // WorldGuard ID допускает только латиницу/цифры/_-., (кириллица недопустима).
+        // Дефолт совпадает с config.yml: безопасный набор без символов, которые
+        // WorldGuard может отклонить (точка в ID недопустима).
+        namePattern = Pattern.compile(cfg.getString("region-name.regex", "[A-Za-z0-9_-]{3,32}"));
         forceLowercase = cfg.getBoolean("region-name.force-lowercase", true);
 
         ConfigurationSection ph = cfg.getConfigurationSection("placeholders");
@@ -327,6 +335,13 @@ public class Config {
         viewDotsPerEdge = Math.max(2, cfg.getInt("interactive.view-dots-per-edge", 16));
         viewMaxBlocks = cfg.getInt("interactive.view-max-blocks", 500);
         viewBlockScale = (float) cfg.getDouble("interactive.view-block-scale", 0.35);
+        conflictViewEnabled = cfg.getBoolean("interactive.conflict-view.enabled", true);
+        conflictViewColor = Colors.bukkit(
+                cfg.getString("interactive.conflict-view.color", "#FF0000"),
+                Color.fromRGB(0xff0000));
+        Material conflictMat = Material.matchMaterial(
+                cfg.getString("interactive.conflict-view.block", "RED_CONCRETE"));
+        conflictViewBlock = conflictMat == null ? Material.RED_CONCRETE : conflictMat;
         commandSelectionView = cfg.getBoolean("interactive.command-selection-view", true);
         viewHideAfter = Math.max(0, cfg.getInt("interactive.view-hide-after", 60));
         viewHideDistance = Math.max(0, cfg.getInt("interactive.view-hide-distance", 0));
@@ -683,6 +698,21 @@ public class Config {
 
     public float viewBlockScale() {
         return viewBlockScale;
+    }
+
+    /** Красить ли точки выделения, попавшие в существующий регион, в цвет конфликта. */
+    public boolean conflictViewEnabled() {
+        return conflictViewEnabled;
+    }
+
+    /** Цвет (свечение) конфликтных точек выделения. */
+    public Color conflictViewColor() {
+        return conflictViewColor;
+    }
+
+    /** Материал конфликтных точек выделения (BLOCKS). */
+    public Material conflictViewBlock() {
+        return conflictViewBlock;
     }
 
     public boolean commandSelectionView() {
@@ -1158,6 +1188,33 @@ public class Config {
         public final int maxRegions;
         public final boolean showLabels;
         public final String labelFormat;
+        /** Подстановки для пустых списков владельцев/участников и разделитель имён. */
+        public final String labelEmpty;
+        public final String labelSeparator;
+        /** Сколько имён показывать в %owners_short%/%members_short%, остальные — «+N». */
+        public final int labelShortNames;
+        public final String pvpOn;
+        public final String pvpOff;
+        public final String pvpInherit;
+        /** "terrain" — как раньше, по блокам рельефа; "markers" — ровный пунктир по границе. */
+        public final String highlightShape;
+        /** Шаг точек пунктира по границе региона, в блоках. */
+        public final int markerSpacing;
+        /** Высота точек: Integer.MIN_VALUE — автоматически (высота игрока). */
+        public final int markerY;
+        /** Иконка waypoint для точек; пусто — цветная точка. */
+        public final String markerIcon;
+        /** RGB точки; -1 — цвет роли (владелец/участник/чужой). */
+        public final int markerColor;
+        /** Максимум маркеров на игрока (протокол Diorama: 256). */
+        public final int markerMax;
+        /** Оставлять ли заливку региона при шаблоне markers. */
+        public final boolean markerKeepFill;
+        /** Маркер точки GPS на карте. */
+        public final boolean gpsMarkerEnabled;
+        public final String gpsMarkerIcon;
+        public final int gpsMarkerColor;
+        public final String gpsMarkerText;
         /** Пусто — все миры; иначе только перечисленные (имя папки мира). */
         public final Set<String> worlds;
         /** Включён ли фильтр имён регионов для оверлеев на карте. */
@@ -1191,6 +1248,37 @@ public class Config {
             showLabels = s == null || s.getBoolean("show-labels", true);
             String fmt = s == null ? "%region%" : s.getString("label-format", "%region%");
             labelFormat = fmt == null || fmt.isEmpty() ? "%region%" : fmt;
+            ConfigurationSection lv = s == null ? null : s.getConfigurationSection("label-values");
+            labelEmpty = lv == null ? "—" : lv.getString("empty", "—");
+            labelSeparator = lv == null ? ", " : lv.getString("separator", ", ");
+            labelShortNames = Math.max(1, Math.min(20,
+                    lv == null ? 2 : lv.getInt("short-names", 2)));
+            pvpOn = lv == null ? "вкл" : lv.getString("pvp-on", "вкл");
+            pvpOff = lv == null ? "выкл" : lv.getString("pvp-off", "выкл");
+            pvpInherit = lv == null ? "наслед." : lv.getString("pvp-inherit", "наслед.");
+
+            ConfigurationSection hi = s == null ? null : s.getConfigurationSection("highlight");
+            String shape = hi == null ? "terrain" : hi.getString("shape", "terrain");
+            highlightShape = "markers".equalsIgnoreCase(shape) ? "markers" : "terrain";
+            markerSpacing = Math.max(1, Math.min(256,
+                    hi == null ? 8 : hi.getInt("spacing", 8)));
+            markerY = parseMarkerY(hi == null ? null : hi.getString("y", "auto"));
+            String mi = hi == null ? "" : hi.getString("icon", "");
+            markerIcon = mi == null ? "" : mi.trim();
+            markerColor = hi == null ? -1 : Colors.parse(hi.getString("color", "auto"));
+            markerMax = Math.max(1, Math.min(256,
+                    hi == null ? 200 : hi.getInt("max", 200)));
+            markerKeepFill = hi == null || hi.getBoolean("keep-fill", true);
+
+            ConfigurationSection gm = s == null ? null : s.getConfigurationSection("gps-marker");
+            gpsMarkerEnabled = gm == null || gm.getBoolean("enabled", true);
+            String gmi = gm == null ? "diorama:treasure" : gm.getString("icon", "diorama:treasure");
+            gpsMarkerIcon = gmi == null ? "" : gmi.trim();
+            int gmc = gm == null ? -1 : Colors.parse(gm.getString("color", "#FF5555"));
+            gpsMarkerColor = gmc < 0 ? 0xFF5555 : gmc;
+            String gmt = gm == null ? "GPS {distance}м" : gm.getString("text", "GPS {distance}м");
+            gpsMarkerText = gmt == null ? "" : gmt;
+
             worlds = new HashSet<>(lower(s == null ? List.of() : s.getStringList("worlds")));
             ConfigurationSection rf = s == null ? null : s.getConfigurationSection("region-filter");
             regionFilterEnabled = rf == null || rf.getBoolean("enabled", true);
@@ -1213,6 +1301,17 @@ public class Config {
                     0xCCB666, 0.20, 0.85, 20);
             foreign = new DioramaStyle(c == null ? null : c.getConfigurationSection("foreign"),
                     0x808080, 0.15, 0.70, 10);
+        }
+
+        private static int parseMarkerY(String raw) {
+            if (raw == null || raw.isEmpty() || "auto".equalsIgnoreCase(raw.trim())) {
+                return Integer.MIN_VALUE;
+            }
+            try {
+                return Integer.parseInt(raw.trim());
+            } catch (NumberFormatException e) {
+                return Integer.MIN_VALUE;
+            }
         }
 
         public boolean worldAllowed(String name) {
@@ -1376,6 +1475,9 @@ public class Config {
         public final boolean enabled;
         public final boolean flagEnabled;
         public final String type;
+        /** Тип ручной подсветки (кнопка @highlight и /region view без типа):
+         *  PARTICLES/BLOCKS/TERRITORY, AUTO — как typeOf(игрока). */
+        public final String manualType;
         public final int showSeconds;
         public final long showMillis;
         public final int scanTicks;
@@ -1407,6 +1509,7 @@ public class Config {
                 enabled = true;
                 flagEnabled = true;
                 type = "PARTICLES";
+                manualType = "PARTICLES";
                 showSeconds = 10;
                 showMillis = 10_000L;
                 scanTicks = 20;
@@ -1427,6 +1530,9 @@ public class Config {
             enabled = s.getBoolean("enabled", true);
             flagEnabled = s.getBoolean("flag-enabled", true);
             type = s.getString("type", "PARTICLES").toUpperCase(java.util.Locale.ROOT);
+            String mt = s.getString("manual-type", "PARTICLES").toUpperCase(java.util.Locale.ROOT);
+            manualType = ("BLOCKS".equals(mt) || "PARTICLES".equals(mt)
+                    || "TERRITORY".equals(mt) || "AUTO".equals(mt)) ? mt : "PARTICLES";
             // Таймаут подсветки РЕГИОНА (territory-visible / /region visible):
             // отдельный ключ region-hide-seconds, старые auto-hide-seconds
             // и show-seconds читаются как fallback. На выделения не влияет

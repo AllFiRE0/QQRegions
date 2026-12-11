@@ -544,8 +544,9 @@ public class Wg {
 
     /** Чарсет ID региона WorldGuard: [0-9A-Za-z_\-,.]+ (кириллица запрещена).
      *  Дублирует проверку ProtectedRegion, чтобы показывать дружелюбную
-     *  ошибку, а не ловить IllegalArgumentException. */
-    private static final Pattern REGION_ID = Pattern.compile("[0-9A-Za-z_\\-,.]+");
+     *  ошибку, а не ловить IllegalArgumentException. Точка в ID WorldGuard
+     *  недопустима — не пропускаем её дальше конструктора региона. */
+    private static final Pattern REGION_ID = Pattern.compile("[0-9A-Za-z_\\-,]+");
 
     public void create(Selection selection, String name, Player owner) throws RegionException {
         RegionManager rm = manager(selection.getWorld());
@@ -681,8 +682,13 @@ public class Wg {
 
     public void addPlayer(World world, ProtectedRegion region, UUID uuid, boolean owner) {
         if (owner) {
+            // Повышение участника до владельца: не оставляем его одновременно
+            // в members и owners (WorldGuard проверяет оба домена, дубль
+            // ломает отображение ролей и выдачу owner/member в меню).
+            region.getMembers().removePlayer(uuid);
             region.getOwners().addPlayer(uuid);
-        } else {
+        } else if (!contains(region.getOwners(), uuid)) {
+            // Владельца не дублируем в участниках.
             region.getMembers().addPlayer(uuid);
         }
         saveQuiet(world, region);
@@ -1146,6 +1152,8 @@ public class Wg {
         }
         try {
             DefaultDomain owners = region.getOwners();
+            // Покупатель не должен оставаться в members после передачи владения.
+            region.getMembers().removePlayer(buyer);
             for (UUID u : new ArrayList<>(owners.getUniqueIds())) {
                 if (!u.equals(buyer)) {
                     owners.removePlayer(u);
@@ -1166,7 +1174,12 @@ public class Wg {
         }
     }
 
-    /** Регионы, с которыми пересекается выделение (для сигнала конфликта). */
+    /** Регионы (кубоид/полигон), с которыми пересекается выделение.
+     *  Именно они блокируют создание (см. {@link #create}): свои, чужие и
+     *  регионы с участием игрока — без разницы. restrictions.banned-regions
+     *  здесь НЕ применяется: иначе spawn/jail блокировали бы создание молча,
+     *  не попадая в список конфликтов. Не-кубоиды (__global__ и пр.) создание
+     *  не блокируют и здесь не возвращаются. */
     public List<ProtectedRegion> intersecting(Selection selection) {
         List<ProtectedRegion> out = new ArrayList<>();
         RegionManager rm = manager(selection.getWorld());
@@ -1176,7 +1189,10 @@ public class Wg {
         ProtectedCuboidRegion probe = new ProtectedCuboidRegion(
                 "__qqregions_probe__", selection.min(), selection.max());
         for (ProtectedRegion r : rm.getRegions().values()) {
-            if (r.getId().equals(probe.getId()) || plugin.config().isBannedRegion(r.getId())) {
+            if (r.getId().equals(probe.getId())) {
+                continue;
+            }
+            if (!(r instanceof ProtectedCuboidRegion) && !(r instanceof ProtectedPolygonalRegion)) {
                 continue;
             }
             if (!probe.getIntersectingRegions(List.of(r)).isEmpty()) {

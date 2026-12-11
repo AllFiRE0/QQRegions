@@ -46,9 +46,7 @@ Menus:
 #        slot: 45
 #        material: GOLD_INGOT
 #        name: "&eРынок"
-#        lore:
 #          - "&7Вернуться к рынку"
-#        commands:
 #          - "@menu:market"
       "myflags":
         slot: 49

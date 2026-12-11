@@ -2,13 +2,16 @@ package dev.qqregions.diorama;
 
 import com.sk89q.worldedit.math.BlockVector2;
 import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldguard.protection.flags.Flags;
 import com.sk89q.worldguard.protection.flags.RegionGroup;
+import com.sk89q.worldguard.protection.flags.StateFlag;
 import com.sk89q.worldguard.protection.managers.RegionManager;
 import com.sk89q.worldguard.protection.regions.ProtectedCuboidRegion;
 import com.sk89q.worldguard.protection.regions.ProtectedPolygonalRegion;
 import com.sk89q.worldguard.protection.regions.ProtectedRegion;
 import dev.qqregions.QQRegions;
 import dev.qqregions.config.Config;
+import dev.qqregions.util.Papi;
 import dev.qqregions.wg.Wg.RegionRole;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -82,6 +85,12 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
     private final Map<UUID, Long> lastSignature = new ConcurrentHashMap<>();
     /** Последняя отправленная подпись правила радара (NPC-фильтр) на игрока. */
     private final Map<UUID, Long> lastRadar = new ConcurrentHashMap<>();
+    /** Последняя отправленная подпись маркеров (границы/GPS) на игрока. */
+    private final Map<UUID, Long> lastMarkers = new ConcurrentHashMap<>();
+    /** Ручная подсветка из меню/команды: игрок -> (мир:регион -> время окончания).
+     *  Такие регионы показываются на карте этому игроку ВНЕ зависимости от группы
+     *  флага territory-visible, но по-прежнему цветом его роли. */
+    private final Map<UUID, Map<String, Long>> forcedHighlights = new ConcurrentHashMap<>();
 
     private volatile List<WorldSnapshot> snapshot;
     private Config.DioramaOptions cachedOptions;
@@ -148,6 +157,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
         cachedOptions = null;
         cachedRevision = Long.MIN_VALUE;
         lastSignature.clear();
+        lastMarkers.clear();
         Config.DioramaOptions opt = plugin.config().diorama();
         if (!opt.enabled) {
             // Не просто перестать слать: снимаем оверлеи и канал/слушатели,
@@ -182,6 +192,36 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
         active = true;
     }
 
+    /**
+     * Ручная подсветка региона на карте для одного игрока (кнопка меню
+     * «Подсветка границ», команда {@code /region visible}).
+     *
+     * <p>В отличие от автоматического показа по флагу {@code territory-visible},
+     * ручная подсветка НЕ проверяет группу флага (all/owners/members/nonmembers/
+     * nonowners): игрок сам попросил показать границы. Цвет оверлея всё равно
+     * выбирается по его роли в регионе (владелец/участник/чужой).
+     *
+     * @param millis сколько миллисекунд держать подсветку на карте
+     */
+    public void showRegion(Player p, World world, ProtectedRegion r, long millis) {
+        if (p == null || world == null || r == null || r.getId() == null) {
+            return;
+        }
+        if (!started || plugin.config() == null || !plugin.config().diorama().enabled) {
+            return;
+        }
+        String key = regionKey(world, r);
+        long until = System.currentTimeMillis() + Math.max(1000L, millis);
+        forcedHighlights.computeIfAbsent(p.getUniqueId(), k -> new ConcurrentHashMap<>())
+                .put(key, until);
+        // Не ждём общего тика: клиент должен увидеть границы сразу после клика.
+        schedulePush(p, true);
+    }
+
+    private static String regionKey(World world, ProtectedRegion r) {
+        return world.getName() + ":" + r.getId();
+    }
+
     /** Полное выключение: убрать оверлеи у клиентов и снять канал/слушатели. */
     public void stop() {
         if (!started) {
@@ -197,8 +237,10 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
         started = false;
         active = false;
         ready.clear();
+        forcedHighlights.clear();
         lastSignature.clear();
         lastRadar.clear();
+        lastMarkers.clear();
         radarActive = false;
         npcLogged = false;
         snapshot = null;
@@ -239,6 +281,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
                 ready.remove(id);
                 lastSignature.remove(id);
                 lastRadar.remove(id);
+                lastMarkers.remove(id);
                 continue;
             }
             push(p, false, snaps, opt, rd);
@@ -294,13 +337,17 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
         ready.remove(event.getPlayer().getUniqueId());
         lastSignature.remove(event.getPlayer().getUniqueId());
         lastRadar.remove(event.getPlayer().getUniqueId());
+        lastMarkers.remove(event.getPlayer().getUniqueId());
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        ready.remove(event.getPlayer().getUniqueId());
-        lastSignature.remove(event.getPlayer().getUniqueId());
-        lastRadar.remove(event.getPlayer().getUniqueId());
+        UUID id = event.getPlayer().getUniqueId();
+        ready.remove(id);
+        forcedHighlights.remove(id);
+        lastSignature.remove(id);
+        lastRadar.remove(id);
+        lastMarkers.remove(id);
         // Список «настоящих игроков» изменился — обновим радар у остальных.
         schedulePushAll();
     }
@@ -357,6 +404,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
         cachedOptions = null;
         cachedRevision = Long.MIN_VALUE;
         lastSignature.clear();
+        lastMarkers.clear();
     }
 
     private void schedulePush(Player p, boolean force) {
@@ -400,7 +448,8 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
         if (p == null || !p.isOnline()) {
             return;
         }
-        List<OverlayData> overlays = select(p, snaps, opt);
+        Selection sel = select(p, snaps, opt);
+        List<OverlayData> overlays = sel.overlays;
         byte[] message = encode(overlays);
         // Страховка на размер сообщения: режем хвост, сохраняя приоритетные регионы.
         while (message.length > MAX_MESSAGE && overlays.size() > 1) {
@@ -422,9 +471,43 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
                 }
             }
         }
+        // Маркеры: ровная граница регионов (шаблон markers) и точка GPS.
+        sendMarkers(p, sel.outlines, opt, force);
         // NPC-фильтр идёт отдельным сообщением (kind 13) и не должен теряться,
         // даже когда оверлеи не изменились.
         sendRadar(p, rd, force);
+    }
+
+    /** Отправляет маркеры границы и GPS, если их набор изменился. */
+    private void sendMarkers(Player p, List<Outline> outlines, Config.DioramaOptions opt, boolean force) {
+        MarkerData gps = gpsMarker(p, opt);
+        int limit = Math.max(0, opt.markerMax - (gps == null ? 0 : 1));
+        List<MarkerData> markers = buildMarkers(outlines, opt, limit, p.getLocation().getBlockY());
+        if (gps != null) {
+            markers.add(0, gps);
+        }
+        byte[] message = encodeMarkers(markers);
+        while (message.length > MAX_MESSAGE && markers.size() > 1) {
+            int keep = Math.max(1, markers.size() * 3 / 4);
+            markers = new ArrayList<>(markers.subList(0, keep));
+            message = encodeMarkers(markers);
+        }
+        long sig = markerSignature(markers);
+        UUID id = p.getUniqueId();
+        Long prev = lastMarkers.get(id);
+        if (!force && prev != null && prev.longValue() == sig) {
+            return;
+        }
+        try {
+            p.sendPluginMessage(plugin, CHANNEL, message);
+            lastMarkers.put(id, sig);
+        } catch (Throwable t) {
+            if (!sendWarned) {
+                sendWarned = true;
+                plugin.getLogger().warning("Diorama: не удалось отправить маркеры игроку "
+                        + p.getName() + ": " + t.getMessage());
+            }
+        }
     }
 
     private void sendRadar(Player p, RadarData rd, boolean force) {
@@ -471,6 +554,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
 
     private void clearAll() {
         byte[] empty = encode(List.of());
+        byte[] noMarkers = encodeMarkers(List.of());
         byte[] noRadar = encodeRadarClear();
         for (UUID id : new ArrayList<>(ready)) {
             Player p = Bukkit.getPlayer(id);
@@ -479,11 +563,13 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
             }
             try {
                 p.sendPluginMessage(plugin, CHANNEL, empty);
+                p.sendPluginMessage(plugin, CHANNEL, noMarkers);
                 p.sendPluginMessage(plugin, CHANNEL, noRadar);
             } catch (Throwable ignored) {
             }
         }
         lastSignature.clear();
+        lastMarkers.clear();
         lastRadar.clear();
         radarActive = false;
     }
@@ -552,22 +638,50 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
     /**
      * Выбирает регионы для игрока: сначала текущий мир, внутри мира — свои
      * (владелец/участник), затем чужие. Учитывает флаг, group и лимиты.
+     *
+     * <p>Исключение — регионы, которые игрок подсветил вручную из меню
+     * ({@link #showRegion}): они идут первыми и НЕ проверяются на группу
+     * territory-visible, но всё равно окрашиваются по роли игрока.
      */
-    private List<OverlayData> select(Player p, List<WorldSnapshot> snaps, Config.DioramaOptions opt) {
+    private Selection select(Player p, List<WorldSnapshot> snaps, Config.DioramaOptions opt) {
         List<OverlayData> out = new ArrayList<>();
+        List<Outline> outlines = new ArrayList<>();
         int max = Math.min(MAX_OVERLAYS, opt.maxRegions);
+        boolean markers = "markers".equals(opt.highlightShape);
         UUID id = p.getUniqueId();
         World current = p.getWorld();
+        Set<String> forced = forcedKeys(id, System.currentTimeMillis());
         int[] corners = {0};
+        // 0) Ручная подсветка: первой, чтобы точно попала в лимит оверлеев.
+        List<Sel> pinned = new ArrayList<>();
         for (int worldPass = 0; worldPass < 2; worldPass++) {
             for (WorldSnapshot ws : snaps) {
                 boolean cur = ws.world.equals(current);
                 if ((worldPass == 0) != cur) {
                     continue;
                 }
-                List<OverlayData> own = new ArrayList<>();
-                List<OverlayData> foreign = new ArrayList<>();
                 for (RegionEntry e : ws.entries) {
+                    if (!forced.contains(regionKey(ws.world, e.region))) {
+                        continue;
+                    }
+                    pinned.add(sel(e, ws, p, opt, markers, roleOf(e.region, id)));
+                }
+            }
+        }
+        corners[0] = append(out, pinned, outlines, corners[0], max);
+        for (int worldPass = 0; worldPass < 2; worldPass++) {
+            for (WorldSnapshot ws : snaps) {
+                boolean cur = ws.world.equals(current);
+                if ((worldPass == 0) != cur) {
+                    continue;
+                }
+                List<Sel> own = new ArrayList<>();
+                List<Sel> foreign = new ArrayList<>();
+                for (RegionEntry e : ws.entries) {
+                    // Уже показан как ручная подсветка — не дублируем.
+                    if (forced.contains(regionKey(ws.world, e.region))) {
+                        continue;
+                    }
                     boolean owner = plugin.wg().isOwner(e.region, id);
                     boolean member = plugin.wg().isMember(e.region, id);
                     if (!groupAllows(e.group, owner, member)) {
@@ -575,29 +689,76 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
                     }
                     RegionRole role = owner ? RegionRole.OWNER
                             : (member ? RegionRole.MEMBER : RegionRole.NONE);
+                    Sel sel = sel(e, ws, p, opt, markers, role);
                     if (role == RegionRole.NONE) {
-                        foreign.add(e.foreign);
+                        foreign.add(sel);
                     } else {
-                        own.add(e.overlay(role));
+                        own.add(sel);
                     }
                 }
-                corners[0] = append(out, own, corners[0], max);
-                corners[0] = append(out, foreign, corners[0], max);
+                corners[0] = append(out, own, outlines, corners[0], max);
+                corners[0] = append(out, foreign, outlines, corners[0], max);
             }
         }
-        return out;
+        return new Selection(out, outlines);
     }
 
-    private int append(List<OverlayData> out, List<OverlayData> add, int corners, int max) {
-        for (OverlayData o : add) {
-            if (out.size() >= max) {
-                return corners;
+    /** Собирает оверлей и (для markers) ровную границу региона по роли игрока. */
+    private Sel sel(RegionEntry e, WorldSnapshot ws, Player p, Config.DioramaOptions opt,
+                    boolean markers, RegionRole role) {
+        OverlayData base = e.overlay(role);
+        String label = label(p, ws.world, e.region, opt);
+        int fill = base.fill;
+        int outline = base.outline;
+        if (markers) {
+            // Контур рисуем маркерами: убираем «рваный» контур по рельефу.
+            outline = 0;
+            if (!opt.markerKeepFill) {
+                fill = 0;
             }
-            if (corners + o.corners > MAX_CORNERS) {
+        }
+        OverlayData o = base.with(fill, outline, label);
+        Outline line = markers
+                ? new Outline(e.region, ws.dimension, base.fill & 0xFFFFFF)
+                : null;
+        return new Sel(o, line);
+    }
+
+    private RegionRole roleOf(ProtectedRegion r, UUID id) {
+        if (plugin.wg().isOwner(r, id)) {
+            return RegionRole.OWNER;
+        }
+        return plugin.wg().isMember(r, id) ? RegionRole.MEMBER : RegionRole.NONE;
+    }
+
+    /** Живые ключи ручной подсветки игрока; просроченные записи удаляются. */
+    private Set<String> forcedKeys(UUID id, long now) {
+        Map<String, Long> m = forcedHighlights.get(id);
+        if (m == null) {
+            return Set.of();
+        }
+        m.entrySet().removeIf(en -> en.getValue() == null || en.getValue() <= now);
+        if (m.isEmpty()) {
+            forcedHighlights.remove(id);
+            return Set.of();
+        }
+        return new HashSet<>(m.keySet());
+    }
+
+    private int append(List<OverlayData> out, List<Sel> add,
+                       List<Outline> outlines, int corners, int max) {
+        for (Sel sel : add) {
+            if (out.size() >= max) {
+                break;
+            }
+            if (corners + sel.overlay.corners > MAX_CORNERS) {
                 continue;
             }
-            out.add(o);
-            corners += o.corners;
+            out.add(sel.overlay);
+            if (sel.outline != null) {
+                outlines.add(sel.outline);
+            }
+            corners += sel.overlay.corners;
         }
         return corners;
     }
@@ -618,6 +779,261 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
             default:
                 return true;
         }
+    }
+
+    // ---------- подпись региона ----------
+
+    /**
+     * Подпись региона для наведения на карте. Строка одна (ограничение Diorama — 64 символа),
+     * но набор полей и PAPI полностью настраиваются в {@code diorama.label-format}.
+     */
+    private String label(Player p, World world, ProtectedRegion r, Config.DioramaOptions opt) {
+        if (!opt.showLabels) {
+            return "";
+        }
+        String fmt = opt.labelFormat;
+        String ownersRaw = (fmt.contains("%owners%") || fmt.contains("%owners_short%"))
+                ? plugin.wg().owners(r) : "";
+        String membersRaw = (fmt.contains("%members%") || fmt.contains("%members_short%"))
+                ? plugin.wg().members(r) : "";
+        String owners = ownersRaw;
+        String members = membersRaw;
+        if (owners == null || owners.isEmpty() || "—".equals(owners)) {
+            owners = opt.labelEmpty;
+        }
+        if (members == null || members.isEmpty() || "—".equals(members)) {
+            members = opt.labelEmpty;
+        }
+        if (!", ".equals(opt.labelSeparator)) {
+            owners = owners.replace(", ", opt.labelSeparator);
+            members = members.replace(", ", opt.labelSeparator);
+        }
+        String ownersShort = fmt.contains("%owners_short%")
+                ? shortNames(ownersRaw, opt) : "";
+        String membersShort = fmt.contains("%members_short%")
+                ? shortNames(membersRaw, opt) : "";
+        BlockVector3 min = r.getMinimumPoint();
+        BlockVector3 max = r.getMaximumPoint();
+        int width = max.getBlockX() - min.getBlockX() + 1;
+        int length = max.getBlockZ() - min.getBlockZ() + 1;
+        int height = max.getBlockY() - min.getBlockY() + 1;
+        long area = horizontalArea(r, width, length);
+        StateFlag.State pvp = null;
+        try {
+            pvp = r.getFlag(Flags.PVP);
+        } catch (Throwable ignored) {
+        }
+        String pvpText = pvp == StateFlag.State.ALLOW ? opt.pvpOn
+                : pvp == StateFlag.State.DENY ? opt.pvpOff : opt.pvpInherit;
+        String s = opt.labelFormat
+                .replace("%region%", r.getId() == null ? "" : r.getId())
+                .replace("%world%", world == null ? "" : world.getName())
+                .replace("%owners%", owners)
+                .replace("%members%", members)
+                .replace("%owners_short%", ownersShort)
+                .replace("%members_short%", membersShort)
+                .replace("%owner_count%", String.valueOf(r.getOwners().size()))
+                .replace("%member_count%", String.valueOf(r.getMembers().size()))
+                .replace("%width%", String.valueOf(width))
+                .replace("%length%", String.valueOf(length))
+                .replace("%height%", String.valueOf(height))
+                .replace("%size%", width + "x" + length)
+                .replace("%area%", String.valueOf(area))
+                .replace("%volume%", String.valueOf(r.volume()))
+                .replace("%pvp%", pvpText)
+                .replace("%priority%", String.valueOf(r.getPriority()))
+                .replace("%type%", r instanceof ProtectedPolygonalRegion ? "polygon" : "cuboid")
+                .replace("%player%", p.getName())
+                .replace("%uuid%", p.getUniqueId().toString());
+        // После наших токенов всё, что осталось в %...%, отдаём PlaceholderAPI.
+        if (Papi.isEnabled() && s.indexOf('%') >= 0) {
+            s = Papi.set(p, s);
+        }
+        s = s.replace('\n', ' ').replace('\r', ' ');
+        return s.length() <= 64 ? s : s.substring(0, 64);
+    }
+
+    /**
+     * Короткий список имён для %owners_short%/%members_short%: первые N и «+остальные»,
+     * чтобы подпись влезала в лимит Diorama (64 символа).
+     */
+    private static String shortNames(String joined, Config.DioramaOptions opt) {
+        if (joined == null || joined.isEmpty() || "—".equals(joined)) {
+            return opt.labelEmpty;
+        }
+        String[] parts = joined.split(", ");
+        if (parts.length <= opt.labelShortNames) {
+            return ", ".equals(opt.labelSeparator) ? joined
+                    : joined.replace(", ", opt.labelSeparator);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < opt.labelShortNames; i++) {
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append(parts[i]);
+        }
+        sb.append(" +").append(parts.length - opt.labelShortNames);
+        String out = sb.toString();
+        return ", ".equals(opt.labelSeparator) ? out : out.replace(", ", opt.labelSeparator);
+    }
+
+    /** Площадь по горизонтали: для кубоида width*length, для полигона — формула шнурков. */
+    private static long horizontalArea(ProtectedRegion r, int width, int length) {
+        if (r instanceof ProtectedPolygonalRegion pr) {
+            List<BlockVector2> pts = pr.getPoints();
+            if (pts != null && pts.size() >= 3) {
+                double sum = 0.0D;
+                for (int i = 0; i < pts.size(); i++) {
+                    BlockVector2 a = pts.get(i);
+                    BlockVector2 b = pts.get((i + 1) % pts.size());
+                    sum += (double) a.getBlockX() * b.getBlockZ()
+                            - (double) b.getBlockX() * a.getBlockZ();
+                }
+                return Math.round(Math.abs(sum) / 2.0D);
+            }
+        }
+        return (long) width * (long) length;
+    }
+
+    // ---------- маркеры ----------
+
+    /** Собирает точки ровной границы. Если их больше лимита — увеличивает шаг. */
+    private List<MarkerData> buildMarkers(List<Outline> outlines, Config.DioramaOptions opt, int limit, int autoY) {
+        if (outlines.isEmpty() || limit <= 0) {
+            return new ArrayList<>();
+        }
+        int spacing = Math.max(1, opt.markerSpacing);
+        List<MarkerData> out = new ArrayList<>();
+        while (true) {
+            out.clear();
+            for (Outline o : outlines) {
+                addOutline(out, o, spacing, opt, autoY);
+            }
+            if (out.size() <= limit || spacing >= 256) {
+                break;
+            }
+            spacing *= 2;
+        }
+        if (out.size() > limit) {
+            out = new ArrayList<>(out.subList(0, limit));
+        }
+        return out;
+    }
+
+    private void addOutline(List<MarkerData> out, Outline o, int spacing,
+                            Config.DioramaOptions opt, int autoY) {
+        ProtectedRegion r = o.region;
+        int y = opt.markerY == Integer.MIN_VALUE ? autoY : opt.markerY;
+        int color = opt.markerColor >= 0 ? opt.markerColor : o.color;
+        String base = "r:" + o.dimension + ":" + r.getId();
+        Set<Long> seen = new HashSet<>();
+        int[] number = {0};
+        if (r instanceof ProtectedPolygonalRegion pr) {
+            List<BlockVector2> pts = pr.getPoints();
+            if (pts != null && pts.size() >= 3) {
+                for (int i = 0; i < pts.size(); i++) {
+                    BlockVector2 a = pts.get(i);
+                    BlockVector2 b = pts.get((i + 1) % pts.size());
+                    addLine(out, seen, number, base, o.dimension, y, color, opt.markerIcon,
+                            a.getBlockX(), a.getBlockZ(), b.getBlockX(), b.getBlockZ(), spacing);
+                }
+                return;
+            }
+        }
+        BlockVector3 min = r.getMinimumPoint();
+        BlockVector3 max = r.getMaximumPoint();
+        int x1 = min.getBlockX();
+        int z1 = min.getBlockZ();
+        int x2 = max.getBlockX();
+        int z2 = max.getBlockZ();
+        addLine(out, seen, number, base, o.dimension, y, color, opt.markerIcon,
+                x1, z1, x2, z1, spacing);
+        addLine(out, seen, number, base, o.dimension, y, color, opt.markerIcon,
+                x2, z1, x2, z2, spacing);
+        addLine(out, seen, number, base, o.dimension, y, color, opt.markerIcon,
+                x2, z2, x1, z2, spacing);
+        addLine(out, seen, number, base, o.dimension, y, color, opt.markerIcon,
+                x1, z2, x1, z1, spacing);
+    }
+
+    /** Точки вдоль прямой с шагом {@code spacing}; конец не включается — его добавит следующий отрезок. */
+    private void addLine(List<MarkerData> out, Set<Long> seen, int[] number,
+                         String base, String dimension, int y, int color, String icon,
+                         int x1, int z1, int x2, int z2, int spacing) {
+        double dx = x2 - x1;
+        double dz = z2 - z1;
+        double len = Math.sqrt(dx * dx + dz * dz);
+        int steps = Math.max(1, (int) Math.round(len / Math.max(1, spacing)));
+        for (int i = 0; i < steps; i++) {
+            int x = (int) Math.round(x1 + dx * i / steps);
+            int z = (int) Math.round(z1 + dz * i / steps);
+            long key = (((long) x) << 32) ^ (z & 0xFFFFFFFFL);
+            if (!seen.add(key)) {
+                continue;
+            }
+            out.add(new MarkerData(markerId(base, number[0]++), dimension,
+                    x, y, z, color, icon, ""));
+        }
+    }
+
+    private static String markerId(String base, int index) {
+        String raw = base + ":" + index;
+        if (raw.length() <= 64) {
+            return raw;
+        }
+        String hash = Integer.toHexString(raw.hashCode());
+        int keep = Math.max(1, 64 - hash.length() - 1);
+        return raw.substring(0, keep) + ":" + hash;
+    }
+
+    /** Точка GPS игрока на карте; null — GPS не активен или выключен в конфиге. */
+    private MarkerData gpsMarker(Player p, Config.DioramaOptions opt) {
+        if (!opt.gpsMarkerEnabled || plugin.gps() == null) {
+            return null;
+        }
+        UUID id = p.getUniqueId();
+        if (!plugin.gps().active(id)) {
+            return null;
+        }
+        World world = Bukkit.getWorld(plugin.gps().targetWorld(id));
+        if (world == null) {
+            return null;
+        }
+        int x = (int) Math.floor(plugin.gps().targetX(id));
+        int y = (int) Math.floor(plugin.gps().targetY(id));
+        int z = (int) Math.floor(plugin.gps().targetZ(id));
+        return new MarkerData("gps", world.getKey().toString(), x, y, z,
+                opt.gpsMarkerColor, opt.gpsMarkerIcon, gpsText(p, opt));
+    }
+
+    private String gpsText(Player p, Config.DioramaOptions opt) {
+        UUID id = p.getUniqueId();
+        String distance = plugin.gps().distance(id);
+        if (distance == null || distance.isEmpty()) {
+            distance = "?";
+        }
+        String s = opt.gpsMarkerText
+                .replace("{target}", plain(plugin.gps().targetName(id)))
+                .replace("{distance}", distance)
+                .replace("{world}", plugin.gps().targetWorld(id))
+                .replace("{x}", String.valueOf((int) Math.floor(plugin.gps().targetX(id))))
+                .replace("{y}", String.valueOf((int) Math.floor(plugin.gps().targetY(id))))
+                .replace("{z}", String.valueOf((int) Math.floor(plugin.gps().targetZ(id))));
+        if (Papi.isEnabled() && s.indexOf('%') >= 0) {
+            s = Papi.set(p, s);
+        }
+        s = s.replace('\n', ' ').replace('\r', ' ');
+        return s.length() <= 32 ? s : s.substring(0, 32);
+    }
+
+    /** Убирает §/& цветовые коды: текст маркера Diorama не раскрашивает. */
+    private static String plain(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.replaceAll("(?i)(?:§|&)x(?:§|&)[0-9a-f](?:§|&)[0-9a-f](?:§|&)[0-9a-f](?:§|&)[0-9a-f](?:§|&)[0-9a-f](?:§|&)[0-9a-f]"
+                + "|(?:§|&)#[0-9a-f]{6}|(?:§|&)[0-9a-fk-or]", "");
     }
 
     // ---------- кэш регионов ----------
@@ -710,7 +1126,8 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
                 }
 
                 String id = overlayId(world, rid);
-                String label = opt.label(world, rid);
+                // Подпись теперь строится на игрока (PAPI/роль), поэтому в снапшоте пустая.
+                String label = "";
                 entries.add(new RegionEntry(r, group,
                         overlay(id, dimension, polygon, x1, z1, x2, z2, points, corners, opt.owner, label),
                         overlay(id, dimension, polygon, x1, z1, x2, z2, points, corners, opt.member, label),
@@ -856,6 +1273,65 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
         return bytes.toByteArray();
     }
 
+    /** Маркеры (kind 12): точки ровной границы и GPS. */
+    private static byte[] encodeMarkers(List<MarkerData> list) {
+        List<byte[]> entries = new ArrayList<>(list.size());
+        for (MarkerData m : list) {
+            ByteArrayOutputStream entry = new ByteArrayOutputStream(128);
+            try (DataOutputStream e = new DataOutputStream(entry)) {
+                e.writeUTF(m.id);
+                e.writeUTF(m.dimension);
+                e.writeInt(m.x);
+                e.writeInt(m.y);
+                e.writeInt(m.z);
+                e.writeInt(m.color & 0xFFFFFF);
+                e.writeUTF(m.icon == null ? "" : m.icon);
+                String text = m.text == null ? "" : m.text;
+                if (text.length() > 32) {
+                    text = text.substring(0, 32);
+                }
+                e.writeUTF(text);
+                e.writeInt(0);          // ttl 0: держать до замены/выхода
+            } catch (IOException e) {
+                throw new IllegalStateException("Diorama marker entry encode failed", e);
+            }
+            byte[] raw = entry.toByteArray();
+            if (raw.length <= 0xFFFF) {
+                entries.add(raw);
+            }
+        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(256 + entries.size() * 96);
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
+            out.writeByte(12);          // kind: markers
+            out.writeUTF("");           // пустой dimension: старые Diorama безопасно пропускают
+            out.writeUTF(NAMESPACE);
+            out.writeShort(entries.size());
+            for (byte[] raw : entries) {
+                out.writeShort(raw.length);
+                out.write(raw);
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("Diorama markers encode failed", e);
+        }
+        return bytes.toByteArray();
+    }
+
+    private static long markerSignature(List<MarkerData> list) {
+        long h = 1125899906842597L;
+        h = 31 * h + list.size();
+        for (MarkerData m : list) {
+            h = 31 * h + m.id.hashCode();
+            h = 31 * h + m.dimension.hashCode();
+            h = 31 * h + m.x;
+            h = 31 * h + m.y;
+            h = 31 * h + m.z;
+            h = 31 * h + m.color;
+            h = 31 * h + (m.icon == null ? 0 : m.icon.hashCode());
+            h = 31 * h + (m.text == null ? 0 : m.text.hashCode());
+        }
+        return h;
+    }
+
     private static long signature(List<OverlayData> list) {
         long h = 1125899906842597L;
         h = 31 * h + list.size();
@@ -961,6 +1437,68 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
             this.outline = outline;
             this.priority = priority;
             this.label = label;
+        }
+
+        OverlayData with(int fill, int outline, String label) {
+            return new OverlayData(id, dimension, polygon, x1, z1, x2, z2, points, corners,
+                    fill, outline, priority, label);
+        }
+    }
+
+    /** Результат выбора: что отправлять в kind 10 и какие границы рисовать маркерами. */
+    private static final class Selection {
+        final List<OverlayData> overlays;
+        final List<Outline> outlines;
+
+        Selection(List<OverlayData> overlays, List<Outline> outlines) {
+            this.overlays = overlays;
+            this.outlines = outlines;
+        }
+    }
+
+    /** Пара «оверлей + его ровная граница» для одного региона. */
+    private static final class Sel {
+        final OverlayData overlay;
+        final Outline outline;
+
+        Sel(OverlayData overlay, Outline outline) {
+            this.overlay = overlay;
+            this.outline = outline;
+        }
+    }
+
+    /** Граница региона для шаблона markers. */
+    private static final class Outline {
+        final ProtectedRegion region;
+        final String dimension;
+        final int color;
+
+        Outline(ProtectedRegion region, String dimension, int color) {
+            this.region = region;
+            this.dimension = dimension;
+            this.color = color;
+        }
+    }
+
+    /** Готовая точка на карте (kind 12). */
+    private static final class MarkerData {
+        final String id;
+        final String dimension;
+        final int x, y, z;
+        final int color;
+        final String icon;
+        final String text;
+
+        MarkerData(String id, String dimension, int x, int y, int z,
+                   int color, String icon, String text) {
+            this.id = id;
+            this.dimension = dimension;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.color = color;
+            this.icon = icon;
+            this.text = text;
         }
     }
 }

@@ -33,9 +33,15 @@ public final class SelectStatus {
         return plugin.selections().effectiveMaxBlocks(p);
     }
 
-    /** Пересекает ли выделение хоть один существующий регион (без байпаса). */
+    /** Пересекает ли выделение хоть один существующий регион, т.е. заблокирует
+     *  ли это создание. Обход — только qqregions.admin/op, ровно как в
+     *  Wg#create: bypass.selection-limits снимает лимиты блоков, но НЕ
+     *  разрешает создание поверх чужих/своих регионов. */
     public static boolean conflict(QQRegions plugin, Player p, Selection sel) {
-        return !plugin.selections().isBypassed(p) && !plugin.wg().intersecting(sel).isEmpty();
+        if (p.hasPermission("qqregions.admin")) {
+            return false;
+        }
+        return !plugin.wg().intersecting(sel).isEmpty();
     }
 
     public static boolean full(QQRegions plugin, Player p, Selection sel) {
@@ -92,33 +98,29 @@ public final class SelectStatus {
         return p.getLocation().getBlockY() - sel.min().getBlockY();
     }
 
-    /** Чужие регионы (не принадлежащие игроку), пересекающие выделение.
-     *  Используется прямое владение/участие (isMember), а НЕ role(): последняя
-     *  для админа/op возвращает OWNER для всех регионов, и конфликт с чужой
-     *  областью превращался бы в 0. Админ тоже должен видеть чужие области. */
-    public static List<ProtectedRegion> foreignIntersecting(QQRegions plugin, Selection sel, Player p) {
-        List<ProtectedRegion> out = new ArrayList<>();
-        for (ProtectedRegion r : plugin.wg().intersecting(sel)) {
-            if (plugin.wg().isMember(r, p)) {
-                continue;
-            }
-            out.add(r);
-        }
-        return out;
+    /** Регионы, которые РЕАЛЬНО блокируют создание и пересекают выделение:
+     *  свои, регионы с участием игрока и чужие — без разницы (см. Wg#create).
+     *  Для админа создание не блокируется (см. {@link #conflict}), но список
+     *  всё равно показывается: красная подсветка конфликтов работает и ему. */
+    public static List<ProtectedRegion> conflicting(QQRegions plugin, Selection sel) {
+        return plugin.wg().intersecting(sel);
     }
 
-    private static String foreignNames(QQRegions plugin, Selection sel, Player p) {
-        List<ProtectedRegion> foreign = foreignIntersecting(plugin, sel, p);
-        List<String> names = new ArrayList<>(foreign.size());
-        for (ProtectedRegion r : foreign) {
+    private static String conflictingNames(QQRegions plugin, Selection sel) {
+        List<ProtectedRegion> conflicts = conflicting(plugin, sel);
+        List<String> names = new ArrayList<>(conflicts.size());
+        for (ProtectedRegion r : conflicts) {
             names.add(r.getId());
         }
         return String.join(", ", names);
     }
 
-    /** Собрать текст доп. инфо-экшнбара: высоты + конфликты + база. */
+    /** Собрать текст доп. инфо-экшнбара: высоты + конфликты + база.
+     *  {conflict} здесь описывает ГЕОМЕТРИЮ (есть ли пересечение с регионом),
+     *  а не блокировку: админу создание разрешено (см. {@link #conflict}), но
+     *  пересечение и красные точки он видит так же, как игрок. */
     public static String renderInfo(QQRegions plugin, Player p, Selection sel, String template) {
-        List<ProtectedRegion> foreign = foreignIntersecting(plugin, sel, p);
+        List<ProtectedRegion> conflicts = conflicting(plugin, sel);
         long mx = max(plugin, p);
         long cur = sel.volume();
         String percent = mx <= 0 ? "100" : String.valueOf(Math.min(100L, cur * 100 / mx));
@@ -127,9 +129,9 @@ public final class SelectStatus {
         String no = plugin.lang().get("select-status.no");
         text = text.replace("{height-top}", fmt(heightTop(sel, p)))
                 .replace("{height-bottom}", fmt(heightBottom(sel, p)))
-                .replace("{conflict}", foreign.isEmpty() ? no : yes)
-                .replace("{conflict-regions}", foreign.isEmpty() ? no : foreignNames(plugin, sel, p))
-                .replace("{conflict-count}", fmt(foreign.size()))
+                .replace("{conflict}", conflicts.isEmpty() ? no : yes)
+                .replace("{conflict-regions}", conflicts.isEmpty() ? no : conflictingNames(plugin, sel))
+                .replace("{conflict-count}", fmt(conflicts.size()))
                 .replace("{current}", fmt(cur))
                 .replace("{max}", fmt(mx))
                 .replace("{percent}", percent)

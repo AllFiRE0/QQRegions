@@ -1,0 +1,132 @@
+# ============================================================
+#  QQRegions — меню рынка (/region market)
+#  Две вкладки в одном меню (кнопка «Мои объявления / Все объявления»):
+#    • «Все объявления» — живые предложения: продажа/аренда территории.
+#      &6ЛКМ на чужое — купить/арендовать; &6ЛКМ на своё — телепорт к территории
+#      (отключается market.teleport-enabled: false в config.yml,
+#      чтобы объявления не были бесплатными точками /warp).
+#    • «Мои объявления» — только ваши листинги с управлением:
+#      &6ЛКМ — автовозврат, &6ПКМ — отмена (с подтверждением),
+#      &cShift &8+ &6ЛКМ — срок объявления, &cShift &8+ &6ПКМ — срок аренды.
+#
+#  Динамические кнопки строятся из предложений рынка (market.yml):
+#    {market-type} {market-region} {market-world} {market-price} {market-price-symbol}
+#    {market-lister} {market-volume} {market-loc} {market-age} {market-period}
+#  Кнопка «Сортировка»: имя статичное, лор — {market-sort-list} (режимы по
+#  вертикали, текущий подсвечен &a; подписи — lang menu.market-sort-*),
+#  цикл режимов — псевдокоманда @sort. Используется и {market-sort} (текущий).
+# ============================================================
+config-version: 2
+update_interval: 20   # перерисовка меню каждые N тиков; 0 = выключить автообновление
+
+Menus:
+  "default":
+    priority: 5
+    permission-group: ""
+    placeholder-group: ""
+    title: "&#000000{market-title}"
+    size: 6
+    fill:
+      enabled: true
+      material: GRAY_STAINED_GLASS_PANE
+      name: " "
+      tooltip: false
+    buttons:
+      "back":
+        slot: 0
+        material: ARROW
+        name: "&eВернуться в {back-target}"
+        lore:
+          - "&7Вернуться в предыдущее меню"
+        commands:
+          - "@back"
+      "search":
+        slot: 5
+        material: PAPER
+        name: "&eПоиск по названию"
+        lore:
+          - "&7Фильтр списка предложений"
+          - "&7Нажмите и введите запрос в чат"
+        commands:
+          - "@market-search"
+      "tab":
+        slot: 4
+        material: BOOK
+        name: "{market-tab-name}"
+        lore:
+          - "&7Клик — переключить вкладку:"
+          - "&8Все объявления / Мои объявления"
+        commands:
+          - "@market-tab"
+      "sort":
+        slot: 3
+        material: HOPPER
+        name: "&eСортировка"
+        lore:
+          - "{market-sort-list}"
+        commands:
+          - "@sort"
+#      "blocks":
+#        slot: 45
+#        material: GOLD_BLOCK
+#        name: "&6Расширение"
+#        lore:
+#          - "&7Пакеты площади и «+территория»"
+#        commands:
+#          - "@menu:blocks"
+#      "flagshop":
+#        slot: 46
+#        material: REDSTONE_TORCH
+#        name: "&eМагазин флагов"
+#        lore:
+#          - "&7Покупка доступных флагов"
+#        commands:
+#          - "@menu:flagshop"
+#      "myflags":
+#        slot: 53
+#        material: WRITABLE_BOOK
+#        name: "&bМои флаги"
+#        lore:
+#          - "&7Купленные в магазине флаги"
+#        commands:
+#          - "@menu:myflags"
+      "help":
+        slot: 8
+        material: BOOK
+        name: "&eСправка"
+        lore:
+          - "&7Выделение, территория, флаги,"
+          - "&7подсветка, рынок, аренда, рейды"
+        commands:
+          - "@menu:help"
+    menu-slots:
+      - 10
+      - 11
+      - 12
+      - 13
+      - 14
+      - 15
+      - 16
+      - 19
+      - 20
+      - 21
+      - 22
+      - 23
+      - 24
+      - 25
+      - 28
+      - 29
+      - 30
+      - 31
+      - 32
+      - 33
+      - 34
+    navigation:
+      prev:
+        material: ARROW
+        name: "&eНазад"
+        slot: 45
+      next:
+        material: ARROW
+        name: "&eВперёд"
+        slot: 53

@@ -64,6 +64,11 @@ public class HighlightManager implements Listener {
 
     private final QQRegions plugin;
 
+    /** LINE: насколько глубоко ниже окна игрока искать поверхность рельефа,
+     *  если пол региона — воздух (земля может быть на несколько блоков ниже
+     *  regionMinY). Ограничено высотой мира. */
+    private static final int LINE_GROUND_SEARCH = 32;
+
     /** Активные подсветки: игрок -> (ключ региона -> окно показа). */
     private final Map<UUID, Map<String, RegionShow>> active = new HashMap<>();
     /** Кулдаун флага: игрок -> (ключ региона -> когда можно снова). */
@@ -580,7 +585,9 @@ public class HighlightManager implements Listener {
                     // BLOCKS — тоже BlockDisplay-сущности (спавнятся в show()),
                     // рендерить каждый тик не нужно, но надо периодически
                     // проверять их живость (см. rescanActiveTerrain).
-                } else if (doMain) {
+                } else if (doMain || doLine) {
+                    // PARTICLES шлём с частотой LINE (line.update-ticks), иначе
+                    // точки «мигают» между кадрами particles.update-ticks.
                     renderParticles(p, s);
                 }
             }
@@ -594,6 +601,21 @@ public class HighlightManager implements Listener {
         }
     }
 
+    /**
+     * PARTICLES: объёмный контур по 12 рёбрам куба, но нарисованный ТАК ЖЕ,
+     * как LINE (territory.display: LINE):
+     *  - точки лежат на ВНЕШНИХ гранях крайних блоков региона (minX-eps,
+     *    maxX+1+eps и т.д.), а не в центрах блоков;
+     *  - цвет — по роли игрока (fence.owner/member/foreign.line-color),
+     *    как у линии;
+     *  - шаг точек 1 / fence.line.density (по умолчанию 0.5 блока), а не
+     *    outline.max-gap;
+     *  - рисуется только в радиусе fence.line.radius вокруг игрока (как LINE),
+     *    поэтому огромный регион не заливает мир частицами;
+     *  - размер/пульсация/свечение — из настроек line.
+     * Регион, висящий в воздухе над рельефом, тоже виден: куб не привязан
+     * к поверхности, в отличие от LINE.
+     */
     private void renderParticles(Player p, RegionShow s) {
         Config.HighlightOptions h = plugin.config().highlight();
         if (!h.particles.enabled) {
@@ -601,44 +623,135 @@ public class HighlightManager implements Listener {
         }
         World world = Bukkit.getWorld(s.world);
         ProtectedRegion r = world == null ? null : plugin.wg().byName(world, s.name);
-        if (world == null || r == null) {
+        if (world == null || r == null || !world.getName().equals(p.getWorld().getName())) {
             return;
         }
+        Config.TerrainFenceOptions f = h.fence;
+        Color color = f.forRelation(plugin.wg().isOwner(r, p.getUniqueId()),
+                plugin.wg().isMember(r, p.getUniqueId())).lineColor;
+        if (color == null) {
+            color = h.particles.dustColor;
+        }
+        float size = f.lineSize;
+        long now = System.currentTimeMillis();
+        if ("PULSE".equals(f.lineMode)) {
+            double phase = (now % (long) (f.linePulseSeconds * 1000.0)) / (f.linePulseSeconds * 1000.0);
+            double k = 0.5 + 0.5 * Math.sin(phase * Math.PI * 2.0);
+            size = (float) Math.max(0.1, f.lineSize * (0.25 + 0.75 * k));
+        }
+        // Внешняя поверхность куба: блок minX занимает [minX; minX+1], поэтому
+        // западная/северная грани — это minX/minZ, а восточная/южная — max+1.
+        // EPS выносит частицу чуть наружу, чтобы её не «съедал» пограничный блок.
+        double eps = 0.05;
         BlockVector3 mn = r.getMinimumPoint();
         BlockVector3 mx = r.getMaximumPoint();
-        for (BlockVector3 pt : outlinePoints(mn, mx, plugin.config().outline().maxPoints)) {
-            int cx = pt.getBlockX() >> 4;
-            int cz = pt.getBlockZ() >> 4;
-            if (!world.isChunkLoaded(cx, cz)) {
-                continue;
+        double x0 = mn.getBlockX() - eps;
+        double x1 = mx.getBlockX() + 1.0 + eps;
+        double y0 = mn.getBlockY() - eps;
+        double y1 = mx.getBlockY() + 1.0 + eps;
+        double z0 = mn.getBlockZ() - eps;
+        double z1 = mx.getBlockZ() + 1.0 + eps;
+        Location pl = p.getLocation();
+        double px = pl.getX(), py = pl.getY(), pz = pl.getZ();
+        double rad = f.lineRadius;
+        double rad2 = rad * rad;
+        double step = 1.0 / Math.max(1, f.lineDensity);
+        List<double[]> pts = new ArrayList<>(512);
+        // Верхний и нижний прямоугольники.
+        for (double y : new double[]{y0, y1}) {
+            edgeX(pts, world, x0, x1, y, z0, px, py, pz, rad, rad2, step);
+            edgeX(pts, world, x0, x1, y, z1, px, py, pz, rad, rad2, step);
+            edgeZ(pts, world, z0, z1, x0, y, px, py, pz, rad, rad2, step);
+            edgeZ(pts, world, z0, z1, x1, y, px, py, pz, rad, rad2, step);
+        }
+        // Четыре вертикальных ребра.
+        for (double x : new double[]{x0, x1}) {
+            for (double z : new double[]{z0, z1}) {
+                edgeY(pts, world, y0, y1, x, z, px, py, pz, rad, rad2, step);
             }
-            spawnParticle(p, h.particles, pt.getBlockX() + 0.5, pt.getBlockY() + 0.5, pt.getBlockZ() + 0.5, null);
+        }
+        int max = Math.max(1, f.lineMaxParticles);
+        int stride = Math.max(1, (pts.size() + max - 1) / max);
+        Particle.DustOptions dust = new Particle.DustOptions(color, size);
+        int sent = 0;
+        int n = 0;
+        for (int i = 0; i < pts.size() && sent < max; i += stride) {
+            double[] q = pts.get(i);
+            // DUST с цветом роли — ровно как у LINE.
+            p.spawnParticle(Particle.DUST, q[0], q[1], q[2], 1, 0.0, 0.0, 0.0, 0.0, dust);
+            sent++;
+            if (f.lineGlow && n++ % f.lineGlowEvery == 0) {
+                try {
+                    p.spawnParticle(f.lineGlowParticle, q[0], q[1], q[2], 1, 0.0, 0.0, 0.0, 0.0);
+                } catch (Throwable ignored) {
+                    // частица требует данные — свечение просто пропускается
+                }
+            }
         }
     }
 
-    /** TERRITORY-частицы над блоками по периметру (для одного показа). */
-    private void renderTerrainParticles(Player p, RegionShow s) {
-        Config.HighlightOptions h = plugin.config().highlight();
-        if (!h.particles.enabled) {
+    /** Точки ребра вдоль X (фиксированы y,z) в радиусе игрока и в загруженных чанках. */
+    private void edgeX(List<double[]> out, World world, double xa, double xb, double y, double z,
+                       double px, double py, double pz, double rad, double rad2, double step) {
+        double a = Math.max(xa, px - rad);
+        double b = Math.min(xb, px + rad);
+        if (a > b) {
             return;
         }
-        World world = Bukkit.getWorld(s.world);
-        ProtectedRegion r = world == null ? null : plugin.wg().byName(world, s.name);
-        if (world == null || r == null) {
-            return;
-        }
-        List<BlockVector3> pts = terrainPoints(world, r, terrainVersion);
-        int budget = Math.min(h.particles.maxPoints, pts.size());
-        int step = Math.max(1, (pts.size() + budget - 1) / Math.max(1, budget));
-        for (int i = 0; i < pts.size(); i += step) {
-            BlockVector3 pt = pts.get(i);
-            int cx = pt.getBlockX() >> 4;
-            int cz = pt.getBlockZ() >> 4;
-            if (!world.isChunkLoaded(cx, cz)) {
+        double start = xa + Math.ceil((a - xa) / step - 1e-9) * step;
+        for (double x = start; x <= b + 1e-9; x += step) {
+            double dx = x - px, dy = y - py, dz = z - pz;
+            if (dx * dx + dy * dy + dz * dz > rad2 || !chunkLoaded(world, x, z)) {
                 continue;
             }
-            spawnParticle(p, h.particles, pt.getBlockX() + 0.5, pt.getBlockY() + 0.5, pt.getBlockZ() + 0.5, null);
+            out.add(new double[]{x, y, z});
         }
+    }
+
+    /** Точки ребра вдоль Z (фиксированы x,y) в радиусе игрока и в загруженных чанках. */
+    private void edgeZ(List<double[]> out, World world, double za, double zb, double x, double y,
+                       double px, double py, double pz, double rad, double rad2, double step) {
+        double a = Math.max(za, pz - rad);
+        double b = Math.min(zb, pz + rad);
+        if (a > b) {
+            return;
+        }
+        double start = za + Math.ceil((a - za) / step - 1e-9) * step;
+        for (double z = start; z <= b + 1e-9; z += step) {
+            double dx = x - px, dy = y - py, dz = z - pz;
+            if (dx * dx + dy * dy + dz * dz > rad2 || !chunkLoaded(world, x, z)) {
+                continue;
+            }
+            out.add(new double[]{x, y, z});
+        }
+    }
+
+    /** Точки вертикального ребра вдоль Y (фиксированы x,z) в радиусе игрока. */
+    private void edgeY(List<double[]> out, World world, double ya, double yb, double x, double z,
+                       double px, double py, double pz, double rad, double rad2, double step) {
+        double a = Math.max(ya, py - rad);
+        double b = Math.min(yb, py + rad);
+        if (a > b) {
+            return;
+        }
+        double start = ya + Math.ceil((a - ya) / step - 1e-9) * step;
+        for (double y = start; y <= b + 1e-9; y += step) {
+            double dx = x - px, dy = y - py, dz = z - pz;
+            if (dx * dx + dy * dy + dz * dz > rad2 || !chunkLoaded(world, x, z)) {
+                continue;
+            }
+            out.add(new double[]{x, y, z});
+        }
+    }
+
+    private static boolean chunkLoaded(World world, double x, double z) {
+        return world.isChunkLoaded(((int) Math.floor(x)) >> 4, ((int) Math.floor(z)) >> 4);
+    }
+
+    /** TERRITORY-частицы (territory.display: PARTICLES). Рисуем тот же объёмный
+     *  контур по внешним рёбрам куба — регион, висящий в воздухе, тоже виден. */
+    private void renderTerrainParticles(Player p, RegionShow s) {
+        renderParticles(p, s);
     }
 
     // ---------- BLOCKS (BlockDisplay-дисплеи, пер-игроковые) ----------
@@ -751,7 +864,7 @@ public class HighlightManager implements Listener {
         Map<String, List<Picket>> per = lineCache.computeIfAbsent(p.getUniqueId(), k -> new HashMap<>());
         List<Picket> pts = per.get(key);
         if (pts == null || needRecalc(p, key, now)) {
-            pts = fencePickets(world, r, h, p, Math.min(f.radiusH, f.lineRadius));
+            pts = fencePickets(world, r, h, p, Math.min(f.radiusH, f.lineRadius), LINE_GROUND_SEARCH);
             per.put(key, pts);
             markCalc(p, key, now);
         }
@@ -1037,22 +1150,6 @@ public class HighlightManager implements Listener {
         }
     }
 
-    private void spawnParticle(Player p, Config.ParticleOptions po, double x, double y, double z, Color colorOverride) {
-        Particle particle;
-        try {
-            particle = Particle.valueOf(po.particleName.toUpperCase(java.util.Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            particle = Particle.DUST;
-        }
-        Object data = null;
-        if (particle == Particle.DUST) {
-            data = new Particle.DustOptions(colorOverride != null ? colorOverride : po.dustColor, po.dustSize);
-        }
-        // Только для игрока p: пакет частиц не уходит остальным (world.spawnParticle
-        // рассылал всем рядом, а нескольких игроков в одном регионе = кратные пакеты).
-        p.spawnParticle(particle, x, y, z, po.amount, 0.0, 0.0, 0.0, po.speed, data);
-    }
-
     // ---------- BLOCKS ----------
 
     /**
@@ -1067,11 +1164,25 @@ public class HighlightManager implements Listener {
      * строятся/показываются только этому игроку (spawnPickets + showEntity).
      */
     private List<Picket> fencePickets(World world, ProtectedRegion r, Config.HighlightOptions h, Player p) {
-        return fencePickets(world, r, h, p, h.fence.radiusH);
+        return fencePickets(world, r, h, p, h.fence.radiusH, 0);
     }
 
     private List<Picket> fencePickets(World world, ProtectedRegion r, Config.HighlightOptions h, Player p,
                                       int radiusH) {
+        return fencePickets(world, r, h, p, radiusH, 0);
+    }
+
+    /**
+     * @param scanBelow для LINE: на сколько блоков ниже нижней границы окна
+     *                  игрока разрешено искать поверхность рельефа. Нужно,
+     *                  когда игрок стоит выше пола региона и землю в окне не
+     *                  видно. Поиск НИКОГДА не опускается ниже regionMinY:
+     *                  линия не должна появляться на блоках под регионом.
+     *                  Для забора (BlockDisplay) всегда 0 — штакетины не
+     *                  должны появляться ниже региона.
+     */
+    private List<Picket> fencePickets(World world, ProtectedRegion r, Config.HighlightOptions h, Player p,
+                                      int radiusH, int scanBelow) {
         Config.TerrainFenceOptions f = h.fence;
         // Цвет забора по роли ИГРОКА: владелец/участник/чужой — свой материал
         // (highlight.territory.fence.owner/member/foreign). У каждого игрока
@@ -1108,6 +1219,13 @@ public class HighlightManager implements Listener {
             nearXMin = Math.abs(minX - px) <= rh;
             nearXMax = Math.abs(maxX - px) <= rh;
         }
+        // LINE может искать поверхность ниже окна игрока, но НИКОГДА ниже
+        // нижней границы региона (regionMinY): иначе линия «падала» на блоки
+        // под регионом (5→4→3→2→1→0). Для забора scanBelow=0, набор штакетин
+        // не меняется. Если рельефа внутри региона нет (пол — воздух), линия
+        // рисуется по нижней плоскости региона (см. fallbackY) — это верхняя
+        // грань земли под регионом, т.е. ровно там, где нужно.
+        int scanLow = Math.max(minY, yLo - Math.max(0, scanBelow));
         // Бюджет частиц по КАЖДОМУ краю (а не общий): у длинных границ раньше
         // хватало первых сторон, края 3-4 не дорисовывались вовсе.
         int budget = Math.max(1000, h.particles.maxPoints);
@@ -1116,18 +1234,22 @@ public class HighlightManager implements Listener {
         // которых забор всё равно стоит (иначе он проваливался сквозь лёд).
         Set<Material> support = h.territoryFenceSupport;
         // Стороны, параллельные X (z фиксирован): наружу региона = -Z/+Z.
-        if (yLo <= yHi && nearZMin) {
-            picketEdge(world, list, f, roleMat, roleGlow, minX, maxX, wxLo, wxHi, yLo, yHi, minZ, true, -1, budget, ignore, support);
+        if (scanLow <= yHi && nearZMin) {
+            picketEdge(world, list, f, roleMat, roleGlow, minX, maxX, wxLo, wxHi, scanLow, yHi,
+                    scanBelow > 0 ? minY : Integer.MIN_VALUE, minZ, true, -1, budget, ignore, support);
         }
-        if (yLo <= yHi && nearZMax) {
-            picketEdge(world, list, f, roleMat, roleGlow, minX, maxX, wxLo, wxHi, yLo, yHi, maxZ, true, +1, budget, ignore, support);
+        if (scanLow <= yHi && nearZMax) {
+            picketEdge(world, list, f, roleMat, roleGlow, minX, maxX, wxLo, wxHi, scanLow, yHi,
+                    scanBelow > 0 ? minY : Integer.MIN_VALUE, maxZ, true, +1, budget, ignore, support);
         }
         // Стороны, параллельные Z (x фиксирован): наружу региона = -X/+X.
-        if (yLo <= yHi && nearXMin) {
-            picketEdge(world, list, f, roleMat, roleGlow, minZ, maxZ, wzLo, wzHi, yLo, yHi, minX, false, -1, budget, ignore, support);
+        if (scanLow <= yHi && nearXMin) {
+            picketEdge(world, list, f, roleMat, roleGlow, minZ, maxZ, wzLo, wzHi, scanLow, yHi,
+                    scanBelow > 0 ? minY : Integer.MIN_VALUE, minX, false, -1, budget, ignore, support);
         }
-        if (yLo <= yHi && nearXMax) {
-            picketEdge(world, list, f, roleMat, roleGlow, minZ, maxZ, wzLo, wzHi, yLo, yHi, maxX, false, +1, budget, ignore, support);
+        if (scanLow <= yHi && nearXMax) {
+            picketEdge(world, list, f, roleMat, roleGlow, minZ, maxZ, wzLo, wzHi, scanLow, yHi,
+                    scanBelow > 0 ? minY : Integer.MIN_VALUE, maxX, false, +1, budget, ignore, support);
         }
         // Углы: каждая сторона ставит свой дисплей в один и тот же угловой блок
         // (X-грань и Z-грань сходятся в центр угла) — оставляем ОДИН штакет на
@@ -1181,7 +1303,8 @@ public class HighlightManager implements Listener {
      */
     private void picketEdge(World world, List<Picket> out, Config.TerrainFenceOptions f,
                             Material picketMat, Color glow,
-                            int lo, int hi, int aLo, int aHi, int minY, int maxY, int fixed, boolean alongX,
+                            int lo, int hi, int aLo, int aHi, int minY, int maxY, int fallbackY,
+                            int fixed, boolean alongX,
                             int outwardSign, int budget, Set<Material> ignore,
                             Set<Material> support) {
         int step = f.step;
@@ -1230,6 +1353,7 @@ public class HighlightManager implements Listener {
             Vector3f scale = alongX
                     ? new Vector3f((float) f.width, (float) f.height, (float) f.thickness)
                     : new Vector3f((float) f.thickness, (float) f.height, (float) f.width);
+            int madeCol = made;
             // Только ВЕРХИ пластов: блок — опора забора, а над ним уже не опора.
             // Заглублённые слои пропускаем — они всё равно невидимы, а бюджет
             // тратят (раньше первые колонки от угла съедали весь лимит края).
@@ -1242,10 +1366,31 @@ public class HighlightManager implements Listener {
                     continue;
                 }
                 colsTerrain++;
+                // LINE/забор ставятся НАД верхней гранью найденного блока
+                // рельефа (ячейка y+1). Это одинаково верно и когда пол
+                // региона — земля, и когда пол — воздух: во втором случае
+                // рельефа внутри региона нет, срабатывает fallbackY =
+                // regionMinY — линия ложится на нижнюю плоскость региона
+                // (верхнюю грань земли под ним). Заглублять линию внутрь
+                // блока (старый lineY = regionMinY при твёрдом поле) нельзя:
+                // она пропадала под поверхностью и «просвечивала» внутри.
                 out.add(new Picket(cx,
                         y + 1 + f.height / 2.0 + f.offset, cz,
                         picketMat.createBlockData(), scale, glow,
                         x, y + 1, z, alongX, outwardSign));
+                made++;
+            }
+            // LINE: если в колонке внутри региона рельефа нет вообще (пол —
+            // воздух, или рельеф глубже окна поиска), всё равно рисуем линию
+            // по НИЖНЕЙ плоскости региона — иначе при поле-воздухе граница
+            // исчезала бы целиком. Ниже regionMinY линия не опускается.
+            // Для забора fallbackY = MIN_VALUE, т.е. штакетины ниже региона
+            // не появляются.
+            if (made == madeCol && made < budget && fallbackY != Integer.MIN_VALUE) {
+                out.add(new Picket(cx,
+                        fallbackY + f.height / 2.0 + f.offset, cz,
+                        picketMat.createBlockData(), scale, glow,
+                        x, fallbackY, z, alongX, outwardSign));
                 made++;
             }
         }
@@ -1301,6 +1446,18 @@ public class HighlightManager implements Listener {
     public String typeOf(Player p) {
         String t = defaultType.get(p.getUniqueId());
         return t != null ? t : plugin.config().highlight().type;
+    }
+
+    /** Тип для РУЧНОЙ подсветки (кнопка @highlight, /region view без типа).
+     *  Берётся из highlight.manual-type: PARTICLES/BLOCKS дают объёмный контур
+     *  по 12 рёбрам (виден даже у региона, висящего в воздухе), TERRITORY —
+     *  вдоль рельефа, AUTO — как typeOf(игрока) (/region visible type). */
+    public String typeForManual(Player p) {
+        String t = plugin.config().highlight().manualType;
+        if (t == null || t.isEmpty() || "AUTO".equals(t)) {
+            return typeOf(p);
+        }
+        return normalizeType(t);
     }
 
     /** Тип подсветки для региона: из флага territory-type региона, иначе тип по умолчанию. */
