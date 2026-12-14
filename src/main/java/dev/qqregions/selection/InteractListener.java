@@ -202,6 +202,7 @@ public class InteractListener implements Listener {
                 || !plugin.config().sessionDamageCancels(e.getCause())) {
             return;
         }
+        // Причина отмены: входящий урон игроку в активной сессии (interactive.damage.cancel-causes).
         plugin.dbg("session reset by damage (" + e.getCause() + ") to " + p.getName());
         plugin.selections().endSession(p);
     }
@@ -217,6 +218,7 @@ public class InteractListener implements Listener {
                 || !plugin.config().sessionDamageCancels(e.getCause())) {
             return;
         }
+        // Причина отмены: игрок в сессии нанёс урон другому игроку (PvP) при включённой отмене по cause.
         plugin.dbg("session reset by pvp (" + e.getCause() + "): " + p.getName());
         plugin.selections().endSession(p);
     }
@@ -294,6 +296,7 @@ public class InteractListener implements Listener {
             return;
         }
         if (cfg.sessionCancelOnTeleport() && !plugin.menus().isOwnTeleport(p.getUniqueId())) {
+            // Причина отмены: телепорт во время сессии (interactive.damage.cancel-on-teleport).
             plugin.dbg("session reset by teleport (" + e.getCause() + "): " + p.getName());
             plugin.selections().endSession(p);
         }
@@ -331,6 +334,7 @@ public class InteractListener implements Listener {
     public void onDeath(PlayerDeathEvent e) {
         Player p = e.getPlayer();
         String uuid = p.getUniqueId().toString();
+        // Причина отмены: смерть игрока во время сессии (инвентарь восстановится/дропнется ниже по правилам).
         plugin.selections().endSession(p);
         if (!plugin.store().has(uuid)) {
             return;
@@ -350,6 +354,7 @@ public class InteractListener implements Listener {
     /** Кик — сессия закрывается, инвентарь восстанавливается. */
     @EventHandler
     public void onKick(PlayerKickEvent e) {
+        // Причина отмены: игрок был кикнут во время активной сессии/выделения.
         plugin.selections().endSession(e.getPlayer());
     }
 
@@ -374,6 +379,7 @@ public class InteractListener implements Listener {
         if (!plugin.store().has(uuid)) {
             return;
         }
+        // Причина отмены перед restore: на диске остался snapshot инвентаря после прошлого аварийного выхода сессии.
         plugin.selections().endSession(p);
         if (plugin.store().restore(uuid, p)) {
             plugin.lang().send(p, "select.inventory-restored");

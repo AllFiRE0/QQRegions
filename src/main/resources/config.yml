@@ -257,6 +257,17 @@ interactive:
   - gamemode
   - gm
   - fly
+  - ender
+  - shops
+  - shop
+  - itemshop
+  - shopitem
+  - spawnershop
+  - sk
+  - skill
+  - skills
+  - quests
+  - quest
   # Передавать наше выделение в WorldEdit-селекцию игрока, чтобы
   # sVis (Selection Visualizer) автоматически подсвечивал область.
   sync-worldedit: true
@@ -297,7 +308,7 @@ interactive:
   #   используйте interactive.blocked-commands.
   damage:
     cancel-session: true
-    cancel-causes: []
+    cancel-causes: [FIRE, LAVA, ENTITY_ATTACK, PROJECTILE]
     protect-from-damage: true
     block-causes: []
     block-mob-damage: true
@@ -1072,7 +1083,7 @@ teleport-delay:
   # (как раньше), все настройки ниже игнорируются.
   enabled: true
   # Сколько секунд ждать перед самим телепортом.
-  seconds: 10
+  seconds: 5
   # Текст обратного отсчёта в actionbar. {seconds} — сколько секунд осталось.
   actionbar: '&eТелепорт через &f{seconds} &eсек...'
   # Сообщение при отмене телепорта (любой из причин ниже).
@@ -1206,6 +1217,26 @@ region-flags-on-create:
   - other-explosion:deny
   - monsters-spawning:deny
   - territory-visible:allow:members
+
+# monsters-spawning-control: настройка кастомного флага monsters-spawning (QQRegions).
+# Этот флаг обрабатывается плагином (listener), а не ванильным WG deny-spawn.
+# По умолчанию поведение совместимо со старым: блокируется только NATURAL спавн монстров.
+# - include-monsters: применять к обычным Monster (true по умолчанию).
+# - deny-reasons: какие SpawnReason блокировать при deny (обычно NATURAL).
+# - allow-reasons: какие SpawnReason никогда не блокировать (спавнеры/яйца/команды).
+# - extra-entity-types: дополнительные EntityType (Bukkit enum names), которые тоже считаются
+#   "монстрами" для этого флага (например PHANTOM, если нужно принудительно гасить).
+monsters-spawning-control:
+  include-monsters: true
+  deny-reasons:
+    - NATURAL
+  allow-reasons:
+    - SPAWNER
+    - TRIAL_SPAWNER
+    - SPAWN_EGG
+    - DISPENSE_EGG
+    - COMMAND
+  extra-entity-types: []
 
     # Взрывы
     # Спавн враждебных монстров (кастомный флаг QQRegions)
@@ -1423,17 +1454,14 @@ compat:
     # Право, с которым внешние инструменты и команды остаются рабочими.
     # Выдавайте его админам, которым нужен обычный //wand.
     bypass-permission: qqregions.bypass.external-tools
-    
     # --- 1. Обезвреживание инструментов WorldEdit ---
     block-worldedit-tools: true
-    
     # --- 2. Материалы, клик по которым отменяется ---
     # ВАЖНО: список пуст по умолчанию. Отмена клика по материалу вслепую
     # ломает другие плагины (например кожа может быть товаром/валютой в
     # магазине). Сюда вносите только те предметы, которые ВЫ точно
     # проверили и которые выдаёт сторонний плагин выбора территории.
     blocked-materials: []
-
     # - LEATHER
     # --- 3. Перехват команд WG/WE ---
     override-commands: true
@@ -1446,7 +1474,6 @@ compat:
     - //pos2
     - /expand
     - //chunk
-
     # - "//hpos1"
     # - "//hpos2"
     # - "//pos1"
@@ -1467,7 +1494,6 @@ compat:
     # false — перехватывать ТОЛЬКО то, что перечислено в command-overrides
     #         (полный контроль: можно разрешить //replace, //copy и т.п.).
     built-in-overrides: true
-    
     # --- 5. Сообщения игроку ---
     # Первые две — шумные и информационные, поэтому выключены по умолчанию.
     # Вторые две — предупреждения о том, что клик был отменён; их полезно
@@ -1612,7 +1638,7 @@ diorama:
   # false — модуль полностью выключен.
   enabled: true
   # Как часто (в секундах) пересчитывать и досылать список регионов.
-  refresh-seconds: 3
+  refresh-seconds: 5
   # Максимум регионов на игрока (протокол Diorama: не больше 256).
   max-regions: 256
   # Показывать название региона в подсказке на полной карте.
@@ -1625,7 +1651,7 @@ diorama:
   # Ещё: %player% %uuid% — кто смотрит карту.
   # Всё остальное в %...% заменяет PlaceholderAPI (если он установлен).
   # Пример: '%region% | %owners_short% | %size% | %pvp%'
-  label-format: '%region% | %owners_short% | %members_short% | %size% | %pvp%'
+  label-format: '%region% [%size%] %pvp%'
   # Значения для полей подписи.
   label-values:
     # Пустые owners/members.
@@ -1635,9 +1661,9 @@ diorama:
     # Сколько имён показывать в %owners_short%/%members_short%, остальные — «+N».
     short-names: 2
     # Значения %pvp%.
-    pvp-on: вкл
-    pvp-off: выкл
-    pvp-inherit: наслед.
+    pvp-on: ᴘᴠᴘ
+    pvp-off: ᴘᴠᴇ
+    pvp-inherit: ᴘᴠᴇ
   # Пусто — все миры; иначе только перечисленные (имя папки мира).
   worlds: []
   # Фильтр регионов на карте: что НЕ показывать (blacklist) или что
