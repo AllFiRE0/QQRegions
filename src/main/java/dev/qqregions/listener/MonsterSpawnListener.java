@@ -10,9 +10,14 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 
 /**
- * Флаг monsters-spawning: запрещает ЕСТЕСТВЕННЫЙ спавн враждебных монстров
- * в регионах, где флаг = deny. Мирные мобы не затрагиваются. Спавнеры,
- * рассадники, яйца и команды призыва разрешены всегда.
+ * Обработчик кастомного флага monsters-spawning (QQRegions/WorldGuard).
+ *
+ * Логика:
+ * - если флаг не зарегистрирован или не deny в регионе — ничего не делаем;
+ * - если причина спавна в allow-reasons (спавнеры/яйца/команды и т.п.) — не блокируем;
+ * - если причина спавна не в deny-reasons (по умолчанию только NATURAL) — не блокируем;
+ * - блокируем только сущности, которые считаются "монстрами" для этого флага:
+ *   обычные Monster (если включено) + extra-entity-types из config.yml (например PHANTOM).
  */
 public class MonsterSpawnListener implements Listener {
 
@@ -28,43 +33,38 @@ public class MonsterSpawnListener implements Listener {
         if (flag == null) {
             return;
         }
-        // Только враждебные монстры. Мирные мобы никогда не блокируются.
-        if (!(e.getEntity() instanceof org.bukkit.entity.Monster)) {
+
+        final String reasonName = e.getSpawnReason() == null ? "" : e.getSpawnReason().name();
+        final java.util.Set<String> allowReasons = plugin.config().monstersSpawningAllowReasons();
+        if (allowReasons.contains(reasonName)) {
+            // Разрешённые источники (спавнер/яйцо/команда/и т.д.) не должны ломаться этим флагом.
             return;
         }
-        // Разрешённые источники: спавнеры, рассадники, яйца, команды призыва.
-        if (isAllowedReason(e.getSpawnReason())) {
+
+        final java.util.Set<String> denyReasons = plugin.config().monstersSpawningDenyReasons();
+        if (!denyReasons.isEmpty() && !denyReasons.contains(reasonName)) {
+            // По умолчанию блокируем только NATURAL; остальные причины не трогаем.
             return;
         }
-        // По ТЗ блокируем естественный спавн.
-        if (e.getSpawnReason() != CreatureSpawnEvent.SpawnReason.NATURAL) {
+
+        boolean isMonster = (e.getEntity() instanceof org.bukkit.entity.Monster)
+                && plugin.config().monstersSpawningIncludeMonsters();
+        boolean isExtraType = plugin.config().monstersSpawningExtraEntityTypes()
+                .contains(e.getEntityType().name());
+        if (!isMonster && !isExtraType) {
             return;
         }
+
         try {
             StateFlag.State state = WorldGuard.getInstance().getPlatform().getRegionContainer()
                     .createQuery()
                     .queryState(BukkitAdapter.adapt(e.getLocation()), (com.sk89q.worldguard.LocalPlayer) null, flag);
             if (state == StateFlag.State.DENY) {
+                // monsters-spawning=deny: отменяем только настроенные natural/extra спавны.
                 e.setCancelled(true);
             }
         } catch (Throwable ignored) {
-            // Не ломаем спавн при ошибке проверки флага.
-        }
-    }
-
-    private static boolean isAllowedReason(CreatureSpawnEvent.SpawnReason reason) {
-        if (reason == null) {
-            return false;
-        }
-        switch (reason.name()) {
-            case "SPAWNER":
-            case "TRIAL_SPAWNER":
-            case "SPAWN_EGG":
-            case "DISPENSE_EGG":
-            case "COMMAND":
-                return true;
-            default:
-                return false;
+            // Не ломаем спавн, если WG/регион недоступны в момент события.
         }
     }
 }

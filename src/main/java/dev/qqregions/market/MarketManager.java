@@ -132,6 +132,8 @@ public final class MarketManager {
         if (activeOn(world, region) != null) {
             return "already";
         }
+        // Владелец может выставлять сам. Админ (qqregions.admin / op) тоже может
+        // проводить любые манипуляции с рынком/регионом (требование владельца сервера).
         boolean admin = initiator.hasPermission("qqregions.admin");
         boolean owner = plugin.wg().isOwner(region, initiator.getUniqueId());
         if (!owner && !admin) {
@@ -144,6 +146,9 @@ public final class MarketManager {
         o.created = System.currentTimeMillis();
         o.createdBy = "SELLER";
         o.seller = initiator.getUniqueId();
+        // Предложение создано админом не-владельцем: при accept не считаем его
+        // "устаревшим" из-за смены владельца (stale-owner проверка это уважает) и
+        // payout в режиме single идёт инициатору (admin), а не случайному owner-uuid.
         o.adminCreated = admin && !owner;
         if (targetName == null || targetName.trim().isEmpty()) {
             o.buyer = null;
@@ -191,6 +196,8 @@ public final class MarketManager {
         if (activeOn(world, region) != null) {
             return "already";
         }
+        // Владелец может выставлять сам. Админ (qqregions.admin / op) тоже может
+        // проводить любые манипуляции с рынком/регионом (требование владельца сервера).
         boolean admin = initiator.hasPermission("qqregions.admin");
         boolean owner = plugin.wg().isOwner(region, initiator.getUniqueId());
         if (!owner && !admin) {
@@ -204,6 +211,7 @@ public final class MarketManager {
         o.created = System.currentTimeMillis();
         o.createdBy = "OWNER";
         o.owner = initiator.getUniqueId();
+        // Админ-созданное предложение не блокируется stale-owner проверкой.
         o.adminCreated = admin && !owner;
         o.autoRent = plugin.config().market().autoRent;
         if (targetName == null || targetName.trim().isEmpty()) {

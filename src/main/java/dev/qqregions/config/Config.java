@@ -150,6 +150,17 @@ public class Config {
      *  (формат строки: <флаг>:<значение>[:<группа>]). */
     private boolean regionFlagsOnCreate = false;
     private final List<String> regionFlagsOnCreateList = new ArrayList<>();
+
+    // monsters-spawning-control: настройка поведения кастомного флага monsters-spawning.
+    // deny-reasons: какие SpawnReason блокировать при deny (по умолчанию только NATURAL).
+    // allow-reasons: какие SpawnReason всегда разрешать (спавнеры/яйца/команды и т.п.).
+    // extra-entity-types: дополнительные EntityType (имена Bukkit), блокируются этим флагом
+    // даже если сущность не instanceof Monster (например фантомоподобные/особые кейсы).
+    // include-monsters: применять ли флаг к обычным Monster (по умолчанию true).
+    private final java.util.Set<String> monstersSpawningDenyReasons = new HashSet<>();
+    private final java.util.Set<String> monstersSpawningAllowReasons = new HashSet<>();
+    private final java.util.Set<String> monstersSpawningExtraEntityTypes = new HashSet<>();
+    private boolean monstersSpawningIncludeMonsters = true;
     /** player-search.texture-refresh-seconds: как часто перепроверять скин
      *  оффлайн-игрока у Mojang (0 = не перепроверять; по умолчанию 300 с). */
     private long playerSearchTextureRefreshMs = 300L * 1000L;
@@ -415,6 +426,33 @@ public class Config {
         regionFlagsOnCreate = cfg.getBoolean("region-flags-on-create.enabled", false);
         regionFlagsOnCreateList.clear();
         regionFlagsOnCreateList.addAll(cfg.getStringList("region-flags-on-create.flags"));
+
+        // monsters-spawning-control: управляет кастомным флагом monsters-spawning (deny).
+        // По умолчанию поведение как раньше: блокируем только NATURAL спавн Monster,
+        // но всегда пропускаем спавнеры/яйца/команды.
+        monstersSpawningIncludeMonsters = cfg.getBoolean("monsters-spawning-control.include-monsters", true);
+        monstersSpawningDenyReasons.clear();
+        for (String s : cfg.getStringList("monsters-spawning-control.deny-reasons")) {
+            if (s != null && !s.trim().isEmpty()) monstersSpawningDenyReasons.add(s.trim().toUpperCase(java.util.Locale.ROOT));
+        }
+        if (monstersSpawningDenyReasons.isEmpty()) {
+            monstersSpawningDenyReasons.add("NATURAL");
+        }
+        monstersSpawningAllowReasons.clear();
+        for (String s : cfg.getStringList("monsters-spawning-control.allow-reasons")) {
+            if (s != null && !s.trim().isEmpty()) monstersSpawningAllowReasons.add(s.trim().toUpperCase(java.util.Locale.ROOT));
+        }
+        if (monstersSpawningAllowReasons.isEmpty()) {
+            monstersSpawningAllowReasons.add("SPAWNER");
+            monstersSpawningAllowReasons.add("TRIAL_SPAWNER");
+            monstersSpawningAllowReasons.add("SPAWN_EGG");
+            monstersSpawningAllowReasons.add("DISPENSE_EGG");
+            monstersSpawningAllowReasons.add("COMMAND");
+        }
+        monstersSpawningExtraEntityTypes.clear();
+        for (String s : cfg.getStringList("monsters-spawning-control.extra-entity-types")) {
+            if (s != null && !s.trim().isEmpty()) monstersSpawningExtraEntityTypes.add(s.trim().toUpperCase(java.util.Locale.ROOT));
+        }
 
         playerSearchTextureRefreshMs =
                 Math.max(0L, cfg.getLong("player-search.texture-refresh-seconds", 300L) * 1000L);
@@ -868,6 +906,26 @@ public class Config {
     /** Список «флаг:значение[:группа]», ставящихся автоматически при создании региона. */
     public List<String> regionFlagsOnCreateList() {
         return regionFlagsOnCreateList;
+    }
+
+    /** monsters-spawning-control: применять ли monsters-spawning к обычным Monster. */
+    public boolean monstersSpawningIncludeMonsters() {
+        return monstersSpawningIncludeMonsters;
+    }
+
+    /** monsters-spawning-control: причины спавна, которые блокируются при deny (обычно NATURAL). */
+    public java.util.Set<String> monstersSpawningDenyReasons() {
+        return monstersSpawningDenyReasons;
+    }
+
+    /** monsters-spawning-control: причины спавна, которые всегда разрешены (спавнеры/яйца/команды). */
+    public java.util.Set<String> monstersSpawningAllowReasons() {
+        return monstersSpawningAllowReasons;
+    }
+
+    /** monsters-spawning-control: доп. EntityType (Bukkit name), блокируемые этим флагом. */
+    public java.util.Set<String> monstersSpawningExtraEntityTypes() {
+        return monstersSpawningExtraEntityTypes;
     }
 
     /** Как часто перепроверять скин оффлайн-игрока у Mojang, мс (0 = не

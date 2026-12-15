@@ -119,6 +119,8 @@ public class SelectionManager implements Listener {
             }
         }
         if (far) {
+            // Причина сброса: выделение/игрок ушли слишком далеко или в другой мир.
+            // Для активной /rg select это приведёт к потере визуала/точек и сообщению игроку.
             plugin.dbg("selection dropped (far/other world): " + player.getName());
             resetBorders(player);
             plugin.lang().send(player, "select.dropped-far", "radius", String.valueOf(radius));
@@ -340,6 +342,7 @@ public class SelectionManager implements Listener {
         // только проверка конфига).
         for (Player p : plugin.getServer().getOnlinePlayers()) {
             if (worldDisabledFor(p)) {
+                // Причина отмены: мир в disabled-worlds, у игрока нет bypass.
                 plugin.dbg("session reset: disabled world " + p.getWorld().getName() + " for " + p.getName());
                 endSession(p);
             }

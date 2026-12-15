@@ -389,10 +389,24 @@ public class InteractSession {
         plugin.lang().send(player, "select.reset");
     }
 
+    /**
+     * Причина отмены: игрок нажал кнопку "Отмена" в режиме выделения (/rg select).
+     * Дальше endSession() снимет сессию, восстановит инвентарь и очистит визуализацию.
+     */
     private void cancel() {
         plugin.selections().endSession(player);
     }
 
+    /**
+     * Завершение сессии выделения (общая точка).
+     * Причины вызова могут быть разными (см. SelectionManager.endSession/InteractListener):
+     * - кнопка "Отмена" / cancel();
+     * - ручной /rg select (переключение/повторный запуск);
+     * - выход игрока, смена мира, отключённый мир;
+     * - смерть/кик/телепорт/урон по настройкам interactive.damage.*;
+     * - создание региона после ввода имени.
+     * Здесь только безопасная очистка состояния/инвентаря/WE; решение "почему" принимает вызывающий код.
+     */
     public void end() {
         namePrompt = false;
         resetWheelAcc();
