@@ -39,14 +39,14 @@ import java.util.regex.Pattern;
  * и автообновлением раз в секунду (update_interval) давал тысячи запросов и
  * рейт-лимит 429 (спам в консоль "Couldn't look up profile properties").
  *
- * Здесь головы собираются из КЭША (синхронно, без сети) — сборка меню никогда не
+ * Здесь головы собираются из КЭША (синхронно, без сети) - сборка меню никогда не
  * блокируется, а скин приходит из очереди и подхватывается следующей перерисовкой.
  * Источники скина (по порядку, первый непустой выигрывает):
  *   1. живой профиль ОНЛАЙН-игрока (мгновенно, без сети);
  *   2. кэш в памяти/на диске (skins-cache.yml, переживает рестарт/релоад);
  *   3. SkinsRestorer (локально, без сети и лимитов): по UUID и, если нужно,
- *      по НИКУ (getSkinForPlayer) — спасает offline-mode, где UUID нет у Mojang;
- *   4. Mojang sessionserver по UUID — для премиум-UUID (version==4);
+ *      по НИКУ (getSkinForPlayer) - спасает offline-mode, где UUID нет у Mojang;
+ *   4. Mojang sessionserver по UUID - для премиум-UUID (version==4);
  *   5. Mojang по НИКУ: api.mojang.com/users/profiles/minecraft/<ник> -> премиум
  *      UUID -> sessionserver. Только для offline-UUID (version==3) и только если
  *      включён player-search.name-lookup. Так offline-игрок получает скин по
@@ -57,12 +57,12 @@ import java.util.regex.Pattern;
  *     СТАРТАМИ (config player-search.texture-parallel / texture-request-gap-ms);
  *   - отдельная, более длинная пауза (NAME_LOOKUP_GAP_MS) между запросами к
  *     api.mojang.com (у него строже лимит, чем у sessionserver);
- *   - при 429 (rate-limit) — долгий откат (30 с) и повтор;
- *   - при временной ошибке (нет сети/5xx) — повтор с откатом 2 мин (не «навсегда»,
+ *   - при 429 (rate-limit) - долгий откат (30 с) и повтор;
+ *   - при временной ошибке (нет сети/5xx) - повтор с откатом 2 мин (не «навсегда»,
  *     иначе голова оставалась бы пустой «до перезапуска»);
- *   - «ответ получен, скина нет» (404 профиля/ника) — помечается как окончательный
+ *   - «ответ получен, скина нет» (404 профиля/ника) - помечается как окончательный
  *     и до перезапуска не перезапрашивается;
- *   - пауза между сохранениями кэша на диск — не чаще 5 с, запись асинхронная.
+ *   - пауза между сохранениями кэша на диск - не чаще 5 с, запись асинхронная.
  */
 public final class SkullResolver implements Listener {
 
@@ -79,7 +79,7 @@ public final class SkullResolver implements Listener {
     /** Минимальная пауза между сохранениями кэша на диск, мс. */
     private static final long SAVE_MIN_GAP_MS = 5000L;
     private static final String USER_AGENT = "QQRegions skull-resolver";
-    /** Base64-текстура («value» свойства textures) — сплошные A-Za-z0-9+/=
+    /** Base64-текстура («value» свойства textures) - сплошные A-Za-z0-9+/=
      *  до закрывающей кавычки; завершающий символ не требует, т.к. длинная. */
     private static final Pattern TEXTURE_VALUE =
             Pattern.compile("\"value\"\\s*:\\s*\"([A-Za-z0-9+/=]+)");
@@ -108,7 +108,7 @@ public final class SkullResolver implements Listener {
         }
     }
 
-    /** Итог запроса скина. base64="" — профиль без скина (окончательно); null — ошибка. */
+    /** Итог запроса скина. base64="" - профиль без скина (окончательно); null - ошибка. */
     private static final class Fetched {
         final String base64;
         final boolean rateLimited;
@@ -121,7 +121,7 @@ public final class SkullResolver implements Listener {
         }
     }
 
-    /** Итог поиска UUID по нику (api.mojang.com). uuid="" — ник не найден. */
+    /** Итог поиска UUID по нику (api.mojang.com). uuid="" - ник не найден. */
     private static final class NameLookup {
         final String uuid;
         final boolean rateLimited;
@@ -150,7 +150,7 @@ public final class SkullResolver implements Listener {
     private final Map<UUID, Long> retryAt = new ConcurrentHashMap<>();
     private final QQRegions plugin;
 
-    // --- SkinsRestorer (опционально, только рефлексия — нет compile-зависимости) ---
+    // --- SkinsRestorer (опционально, только рефлексия - нет compile-зависимости) ---
     private Object srStorage;
     private java.lang.reflect.Method srGet2;       // getSkinForPlayer(UUID, String)
     private java.lang.reflect.Method srGetUuid;    // getSkinOfPlayer(UUID) / getSkinForPlayer(UUID)
@@ -181,7 +181,7 @@ public final class SkullResolver implements Listener {
     }
 
     /** Подключиться к SkinsRestorer через рефлексию (если есть и разрешён в
-     *  config). Любая ошибка/отсутствие — просто отключаем хук. */
+     *  config). Любая ошибка/отсутствие - просто отключаем хук. */
     private void hookSkinsRestorer() {
         srStorage = null;
         srGet2 = null;
@@ -218,7 +218,7 @@ public final class SkullResolver implements Listener {
                 getValue = Class.forName("net.skinsrestorer.api.property.SkinProperty")
                         .getMethod("getValue");
             } catch (Throwable ignored) {
-                // другой API — скина из SR просто не будет
+                // другой API - скина из SR просто не будет
             }
             if (getValue == null || (srGet2 == null && srGetUuid == null && srGetName == null)) {
                 return;
@@ -245,9 +245,9 @@ public final class SkullResolver implements Listener {
     }
 
     /** Поставить голову игрока на SkullMeta (синхронно, при сборке меню):
-     *  онлайн — актуальный скин из профиля; иначе из кэша (при необходимости
-     *  ставится в очередь перепроверки); нет скина — простая голова + запрос.
-     *  name — подсказка-ник (может быть null), нужна источнику по нику. */
+     *  онлайн - актуальный скин из профиля; иначе из кэша (при необходимости
+     *  ставится в очередь перепроверки); нет скина - простая голова + запрос.
+     *  name - подсказка-ник (может быть null), нужна источнику по нику. */
     public void applyHead(SkullMeta meta, UUID uuid, String name) {
         if (uuid == null) {
             return;
@@ -271,7 +271,7 @@ public final class SkullResolver implements Listener {
             setHead(meta, uuid, sk.base64);
             long maxAge = plugin.config().playerSearchTextureRefreshMs();
             if (maxAge > 0 && System.currentTimeMillis() - sk.at >= maxAge) {
-                // скин мог устареть — перепроверить, не снимая старый
+                // скин мог устареть - перепроверить, не снимая старый
                 enqueue(uuid, name, true);
             }
             return;
@@ -281,7 +281,7 @@ public final class SkullResolver implements Listener {
     }
 
     /** Base64-текстура из живого paper-профиля игрока (свойство "textures").
-     *  В Leaf getProperties() возвращает МНОЖЕСТВО ProfileProperty, а не Map —
+     *  В Leaf getProperties() возвращает МНОЖЕСТВО ProfileProperty, а не Map -
      *  ищем по имени. */
     private static String texturesOf(PlayerProfile profile) {
         try {
@@ -325,7 +325,7 @@ public final class SkullResolver implements Listener {
     }
 
     /** Вызывается из тикера плагина: поддерживает до maxInFlight одновременных
-     *  запросов с паузой requestGapMs между стартами. Пустая очередь / предел —
+     *  запросов с паузой requestGapMs между стартами. Пустая очередь / предел -
      *  сразу выход. */
     public void poll() {
         maybeSave();
@@ -352,13 +352,13 @@ public final class SkullResolver implements Listener {
             try {
                 Bukkit.getScheduler().runTask(plugin, () -> finish(req.uuid, f));
             } catch (Throwable ignored) {
-                // плагин уже выгружается — сброс в finish() не обязателен
+                // плагин уже выгружается - сброс в finish() не обязателен
             }
         });
     }
 
     /** Поток вне main: сначала локальный SkinsRestorer, затем (для премиум-UUID)
-     *  HTTP к Mojang; для offline-UUID — поиск премиум-UUID по нику. */
+     *  HTTP к Mojang; для offline-UUID - поиск премиум-UUID по нику. */
     private Fetched fetch(UUID uuid, String name) {
         if (srAvailable) {
             String b = srTexture(uuid, name);
@@ -375,7 +375,7 @@ public final class SkullResolver implements Listener {
         if (plugin.config().playerSearchNameLookup()) {
             return fetchTextureByName(uuid, name);
         }
-        // offline-mode без резолва по нику: у Mojang такого UUID нет — не тратим запрос
+        // offline-mode без резолва по нику: у Mojang такого UUID нет - не тратим запрос
         return new Fetched("", false, true);
     }
 
@@ -421,7 +421,7 @@ public final class SkullResolver implements Listener {
     }
 
     /** Текстура из локального хранилища SkinsRestorer (без сети): по UUID+нику,
-     *  затем по UUID, затем по нику — что доступно в этой версии API. */
+     *  затем по UUID, затем по нику - что доступно в этой версии API. */
     private String srTexture(UUID uuid, String name) {
         if (srStorage == null) {
             return null;
@@ -454,7 +454,7 @@ public final class SkullResolver implements Listener {
                 return (String) srSkinValue.invoke(o.get());
             }
         } catch (Throwable ignored) {
-            // любая несовместимость API — просто нет локального скина
+            // любая несовместимость API - просто нет локального скина
         }
         return null;
     }
@@ -500,8 +500,8 @@ public final class SkullResolver implements Listener {
 
     /** Поиск премиум-UUID по нику: api.mojang.com/users/profiles/minecraft/<ник>.
      *  Между запросами держится пауза NAME_LOOKUP_GAP_MS (у эндпоинта строже
-     *  лимит, чем у sessionserver). Если пауза не вышла — вернёт "не ок"
-     *  (временная ошибка) — запрос повторится позже. */
+     *  лимит, чем у sessionserver). Если пауза не вышла - вернёт "не ок"
+     *  (временная ошибка) - запрос повторится позже. */
     private NameLookup lookupName(String name) {
         synchronized (nameLock) {
             long now = System.currentTimeMillis();
@@ -567,7 +567,7 @@ public final class SkullResolver implements Listener {
     }
 
     /** "value" свойства textures из JSON ответа sessionserver (без JSON-библиотеки).
-     *  Значение — Base64 длиной до нескольких тысяч символов, поэтому окно поиска
+     *  Значение - Base64 длиной до нескольких тысяч символов, поэтому окно поиска
      *  с запасом, а паттерн захватывает до кавычки/запятой. */
     private static String textureValueOf(String body) {
         int cursor = 0;
@@ -598,18 +598,18 @@ public final class SkullResolver implements Listener {
             retryAt.remove(uuid);
             dirty = true;
         } else if (f.ok) {
-            // ответ получен, но скина нет (профиль без текстур/ник не найден) —
+            // ответ получен, но скина нет (профиль без текстур/ник не найден) -
             // помечаем окончательно, чтобы не зацикливаться
             if (!skins.containsKey(uuid)) {
                 failed.add(uuid);
                 retryAt.remove(uuid);
             }
         } else if (f.rateLimited) {
-            // 429 — жёсткая пауза, потом повтор (UUID возвращаем в очередь)
+            // 429 - жёсткая пауза, потом повтор (UUID возвращаем в очередь)
             lastRequest = System.currentTimeMillis() + RATE_LIMIT_GAP_MS;
             requeue(uuid);
         } else {
-            // временная ошибка (нет сети/5xx) — повторим позже, не «навсегда»
+            // временная ошибка (нет сети/5xx) - повторим позже, не «навсегда»
             retryAt.put(uuid, System.currentTimeMillis() + TRANSIENT_RETRY_MS);
         }
     }
@@ -622,8 +622,8 @@ public final class SkullResolver implements Listener {
         pending.add(new Req(uuid, knownNames.get(uuid)));
     }
 
-    /** Игрок вошёл: если в живом профиле уже есть текстуры — пишем их в кэш
-     *  сразу (не удаляя старый на случай, если профиль ещё не загрузил их —
+    /** Игрок вошёл: если в живом профиле уже есть текстуры - пишем их в кэш
+     *  сразу (не удаляя старый на случай, если профиль ещё не загрузил их -
      *  иначе голова «мигает» пустой до следующей перерисовки меню). */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent e) {
@@ -660,7 +660,7 @@ public final class SkullResolver implements Listener {
                             skins.put(u, new Skinned(v, at));
                         }
                     } catch (Throwable ignored) {
-                        // битая запись — пропускаем
+                        // битая запись - пропускаем
                     }
                 }
             }
@@ -670,12 +670,12 @@ public final class SkullResolver implements Listener {
                     try {
                         nameToUuid.put(k.toLowerCase(Locale.ROOT), nm.getString(k, ""));
                     } catch (Throwable ignored) {
-                        // битая запись — пропускаем
+                        // битая запись - пропускаем
                     }
                 }
             }
         } catch (Throwable ignored) {
-            // нет файла/битый YAML — стартуем с пустым кэшем
+            // нет файла/битый YAML - стартуем с пустым кэшем
         }
     }
 
@@ -724,7 +724,7 @@ public final class SkullResolver implements Listener {
             }
             y.save(f);
         } catch (Throwable ignored) {
-            // диск недоступен — не критично, кэш просто не переживёт рестарт
+            // диск недоступен - не критично, кэш просто не переживёт рестарт
         }
     }
 

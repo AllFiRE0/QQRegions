@@ -13,9 +13,7 @@ import org.bukkit.event.entity.CreatureSpawnEvent;
  * Обработчик кастомного флага monsters-spawning (QQRegions/WorldGuard).
  *
  * Логика:
- * - если флаг не зарегистрирован или не deny в регионе — ничего не делаем;
- * - если причина спавна в allow-reasons (спавнеры/яйца/команды и т.п.) — не блокируем;
- * - если причина спавна не в deny-reasons (по умолчанию только NATURAL) — не блокируем;
+ * - если причина спавна в allow-reasons (спавнеры/яйца/команды и т.п.) - не блокируем;
  * - блокируем только сущности, которые считаются "монстрами" для этого флага:
  *   обычные Monster (если включено) + extra-entity-types из config.yml (например PHANTOM).
  */
@@ -60,7 +58,6 @@ public class MonsterSpawnListener implements Listener {
                     .createQuery()
                     .queryState(BukkitAdapter.adapt(e.getLocation()), (com.sk89q.worldguard.LocalPlayer) null, flag);
             if (state == StateFlag.State.DENY) {
-                // monsters-spawning=deny: отменяем только настроенные natural/extra спавны.
                 e.setCancelled(true);
             }
         } catch (Throwable ignored) {

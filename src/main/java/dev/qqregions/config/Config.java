@@ -86,7 +86,7 @@ public class Config {
     /** Максимальная дальность луча установки точки (команды /select point и кнопки
      *  Точка 1/2): дальше не берём блок, точка = позиция игрока. 1000 = дефолт. */
     private int pointMaxDistance = 1000;
-    /** interactive.damage.cancel-session: урон прерывает сессию выделения —
+    /** interactive.damage.cancel-session: урон прерывает сессию выделения -
      *  игрока выкидывает из выбора, инвентарь сессии убирается, выделение
      *  сбрасывается. true = прежнее поведение. */
     private boolean sessionCancelOnDamage = true;
@@ -100,7 +100,7 @@ public class Config {
     /** interactive.damage.block-causes: точные причины урона, которые не
      *  наносятся игроку в сессии. */
     private Set<EntityDamageEvent.DamageCause> sessionBlockCauses = Set.of();
-    /** Входящий урон от мобов / от игроков (fallback — protect-from-damage). */
+    /** Входящий урон от мобов / от игроков (fallback - protect-from-damage). */
     private boolean sessionBlockMobDamage = false;
     private boolean sessionBlockPlayerDamage = false;
     /** Исходящий урон игрока в сессии по игрокам / мобам. */
@@ -141,7 +141,7 @@ public class Config {
     private Set<String> flagsShopIgnore = new HashSet<>();
     /** flags-names: пользовательские названия флагов (key = id флага, value = название). */
     private final Map<String, String> flagNameReplace = new HashMap<>();
-    /** flag-groups: группы-шаблоны прав на флаги (конфиг) — право
+    /** flag-groups: группы-шаблоны прав на флаги (конфиг) - право
      *  qqregions.flags.group.<имя> открывает сразу весь список флагов. */
     private final List<FlagGroup> flagGroups = new ArrayList<>();
     /** regions.max-regions: лимит регионов на игрока (0 = без лимита). */
@@ -152,7 +152,6 @@ public class Config {
     private final List<String> regionFlagsOnCreateList = new ArrayList<>();
 
     // monsters-spawning-control: настройка поведения кастомного флага monsters-spawning.
-    // deny-reasons: какие SpawnReason блокировать при deny (по умолчанию только NATURAL).
     // allow-reasons: какие SpawnReason всегда разрешать (спавнеры/яйца/команды и т.п.).
     // extra-entity-types: дополнительные EntityType (имена Bukkit), блокируются этим флагом
     // даже если сущность не instanceof Monster (например фантомоподобные/особые кейсы).
@@ -181,6 +180,12 @@ public class Config {
     private String membersSeparator = ", ";
     private String ownedSeparator = ", ";
     private String memberedSeparator = ", ";
+    /** distance.format: формат дистанций (blocks_decimal|blocks|chunks|chunks_blocks). */
+    private String distanceFormat = "chunks_blocks";
+    /** distance.nearregion-format: формат дистанции до ближайшего региона. */
+    private String nearregionDistanceFormat = "chunks_blocks";
+    /** distance.debug: отладка distance-плейсхолдеров. */
+    private boolean distanceDebug = false;
     /** placeholders.parse-nested: разрешать вложенные плейсхолдеры PAPI
      *  ({...} и %...%) внутри аргументов наших плейсхолдеров, напр.
      *  %qqregions_region_{worldguard_region_name}_flags%. */
@@ -206,7 +211,7 @@ public class Config {
     }
 
     /**
-     * Дописать в config.yml на диске ключи, которых там нет, из дефолта jar —
+     * Дописать в config.yml на диске ключи, которых там нет, из дефолта jar -
      * без перезаписи существующих значений и без сброса файла.
      *
      * <p>Зачем: {@link Yml#upgrade} обновляет файл только когда вырос
@@ -217,7 +222,7 @@ public class Config {
      *
      * <p>Комментарии и значения существующих ключей сохраняются
      * ({@link Yml#savePreserving}); новые ключи дописываются значениями
-     * без комментариев — это осознанный размен.
+     * без комментариев - это осознанный размен.
      */
     private void mergeMissingFromJar() {
         File file = new File(plugin.getDataFolder(), "config.yml");
@@ -257,7 +262,7 @@ public class Config {
             // Битый config.yml на диске (YamlConfiguration молча вернул пустой):
             // перезаписываем дефолтом из jar и перечитываем ещё раз, чтобы
             // плагин не стартовал на пустых настройках тихо.
-            plugin.getLogger().severe("config.yml не прочитался — восстанавливаем из jar.");
+            plugin.getLogger().severe("config.yml не прочитался - восстанавливаем из jar.");
             plugin.saveResource("config.yml", true);
             plugin.reloadConfig();
             cfg = plugin.getConfig();
@@ -285,6 +290,13 @@ public class Config {
         placeholdersParseNested = ph == null || ph.getBoolean("parse-nested", true);
         placeholdersViewingPermission = ph == null ? "qqregions.region.view"
                 : ph.getString("viewing-permission", "qqregions.region.view");
+        ConfigurationSection dist = cfg.getConfigurationSection("distance");
+        distanceFormat = dist == null ? cfg.getString("distance-format", "chunks_blocks")
+                : dist.getString("format", cfg.getString("distance-format", "chunks_blocks"));
+        nearregionDistanceFormat = dist == null ? cfg.getString("nearregion-distance-format", distanceFormat)
+                : dist.getString("nearregion-format", cfg.getString("nearregion-distance-format", distanceFormat));
+        distanceDebug = dist == null ? cfg.getBoolean("distance-debug", false)
+                : dist.getBoolean("debug", cfg.getBoolean("distance-debug", false));
         ConfigurationSection searchSec = cfg.getConfigurationSection("search");
         searchCyrillic = searchSec == null || searchSec.getBoolean("cyrillic", false);
         gps = new GpsOptions(cfg.getConfigurationSection("gps"));
@@ -318,7 +330,7 @@ public class Config {
         sessionProtectFromDamage = cfg.getBoolean("interactive.damage.protect-from-damage", false);
         sessionCancelCauses = readDamageCauses("interactive.damage.cancel-causes");
         sessionBlockCauses = readDamageCauses("interactive.damage.block-causes");
-        // Отдельные ключи переопределяют мастер-переключатель; если их нет —
+        // Отдельные ключи переопределяют мастер-переключатель; если их нет -
         // работает старое поведение protect-from-damage.
         sessionBlockMobDamage = cfg.isSet("interactive.damage.block-mob-damage")
                 ? cfg.getBoolean("interactive.damage.block-mob-damage") : sessionProtectFromDamage;
@@ -427,7 +439,6 @@ public class Config {
         regionFlagsOnCreateList.clear();
         regionFlagsOnCreateList.addAll(cfg.getStringList("region-flags-on-create.flags"));
 
-        // monsters-spawning-control: управляет кастомным флагом monsters-spawning (deny).
         // По умолчанию поведение как раньше: блокируем только NATURAL спавн Monster,
         // но всегда пропускаем спавнеры/яйца/команды.
         monstersSpawningIncludeMonsters = cfg.getBoolean("monsters-spawning-control.include-monsters", true);
@@ -514,6 +525,18 @@ public class Config {
         return memberedSeparator;
     }
 
+    public String distanceFormat() {
+        return distanceFormat;
+    }
+
+    public String nearregionDistanceFormat() {
+        return nearregionDistanceFormat;
+    }
+
+    public boolean distanceDebug() {
+        return distanceDebug;
+    }
+
     /** Разрешено ли раскрывать вложенные плейсхолдеры PAPI в аргументах. */
     public boolean placeholdersParseNested() {
         return placeholdersParseNested;
@@ -598,7 +621,7 @@ public class Config {
         return sessionBlockTeleport;
     }
 
-    /** Прочитать список Bukkit DamageCause из конфига (неизвестные — warning). */
+    /** Прочитать список Bukkit DamageCause из конфига (неизвестные - warning). */
     private Set<EntityDamageEvent.DamageCause> readDamageCauses(String path) {
         List<String> raw = cfg.getStringList(path);
         if (raw == null || raw.isEmpty()) {
@@ -615,7 +638,7 @@ public class Config {
                         s.trim().toUpperCase(Locale.ROOT)));
             } catch (IllegalArgumentException ex) {
                 plugin.getLogger().warning("config.yml: " + path
-                        + " — неизвестная причина урона \"" + s.trim()
+                        + " - неизвестная причина урона \"" + s.trim()
                         + "\" (нужно имя Bukkit DamageCause, например FALL, LAVA, ENTITY_ATTACK)");
             }
         }
@@ -673,7 +696,7 @@ public class Config {
     }
 
     /** Радиус (блоки), в котором прежние точки выделения перепривязываются к
-     *  игроку при смене режима/команде; дальше — выделение сбрасывается. 0 = выкл. */
+     *  игроку при смене режима/команде; дальше - выделение сбрасывается. 0 = выкл. */
     public int rebindRadius() {
         return rebindRadius;
     }
@@ -793,7 +816,7 @@ public class Config {
         return m == null ? Material.BARRIER : m;
     }
 
-    /** base64-текстура скина кнопки (null, если не задана — обычный материал). */
+    /** base64-текстура скина кнопки (null, если не задана - обычный материал). */
     public String buttonTexture(String id) {
         return buttonTextures.get(id);
     }
@@ -913,7 +936,6 @@ public class Config {
         return monstersSpawningIncludeMonsters;
     }
 
-    /** monsters-spawning-control: причины спавна, которые блокируются при deny (обычно NATURAL). */
     public java.util.Set<String> monstersSpawningDenyReasons() {
         return monstersSpawningDenyReasons;
     }
@@ -945,7 +967,7 @@ public class Config {
     }
 
     /** Брать ли скины голов из локального хранилища SkinsRestorer (если он
-     *  установлен) — без сетевых запросов к Mojang. */
+     *  установлен) - без сетевых запросов к Mojang. */
     public boolean playerSearchSkinsRestorer() {
         return playerSearchSkinsRestorer;
     }
@@ -958,8 +980,8 @@ public class Config {
     /** Есть ли у игрока группа-шаблон прав (config.yml flag-groups), открывающая
      *  флаг. Право группы: qqregions.flags.group.<имя>. Несколько групп
      *  суммируются; флаг "<имя>": ["*"] открывает ВСЕ флаги. Отдельные права
-     *  qqregions.flags.use.<флаг>/qqregions.flags.<флаг> здесь НЕ проверяются —
-     *  их смотрит Menu.canSeeFlag, а итоговый доступ — Menu.canUseFlag. */
+     *  qqregions.flags.use.<флаг>/qqregions.flags.<флаг> здесь НЕ проверяются -
+     *  их смотрит Menu.canSeeFlag, а итоговый доступ - Menu.canUseFlag. */
     public boolean flagGroupAllows(Player player, String flagId) {
         if (player == null || flagId == null) {
             return false;
@@ -979,22 +1001,22 @@ public class Config {
      * Совместимость с внешними инструментами WorldEdit/WorldGuard
      * (config.yml → compat.worldedit). Три независимых механизма:
      *
-     * 1) BLOCK — обезвреживание инструментов WE (топарь //wand и пр.) для
+     * 1) BLOCK - обезвреживание инструментов WE (топарь //wand и пр.) для
      *    игроков без bypassPermission: инструмент ОТВЯЗЫВАЕТСЯ от предмета
      *    (LocalSession.setTool(itemType, null)), поэтому предмет остаётся
      *    обычным ванильным, а WorldEdit перестаёт видеть в нём инструмент.
-     *    Событие клика при этом НЕ отменяется — добыча/установка блоков
+     *    Событие клика при этом НЕ отменяется - добыча/установка блоков
      *    работает как обычно. Если отвязать не удалось (например, у сервера
-     *    задан WE default-tool) — клик отменяется как запасной вариант.
+     *    задан WE default-tool) - клик отменяется как запасной вариант.
      *    Для предметов из blocked-materials (инструменты других плагинов,
      *    например «кожа» для просмотра региона) клик отменяется напрямую.
      *
-     * 2) COMMAND_OVERRIDES — перехват команд WG/WE. Если игрок без bypass,
+     * 2) COMMAND_OVERRIDES - перехват команд WG/WE. Если игрок без bypass,
      *    команда из списка отменяется и вместо неё выполняется наше действие
-     *    (@select — открыть меню выделения, @point1/@point2 — поставить точку).
+     *    (@select - открыть меню выделения, @point1/@point2 - поставить точку).
      *    С bypass команда уходит в WorldGuard/WorldEdit как обычно.
      *
-     * 3) IMPORT — импорт выделения из WorldEdit/FAWE (топарь //wand) в наше
+     * 3) IMPORT - импорт выделения из WorldEdit/FAWE (топарь //wand) в наше
      *    Selection, чтобы /rg create работал с чужим выделением.
      */
     public static class WeCompatOptions {
@@ -1003,9 +1025,9 @@ public class Config {
         public final String bypassPermission;
         /** Материалы, клик по которым отменяется (инструменты сторонних плагинов). */
         public final Set<Material> blockedMaterials;
-        /** true — обезвреживать инструменты WorldEdit (отвязка от предмета). */
+        /** true - обезвреживать инструменты WorldEdit (отвязка от предмета). */
         public final boolean block;
-        /** true — перехватывать команды из commandOverrides. */
+        /** true - перехватывать команды из commandOverrides. */
         public final boolean overrideCommands;
         /** Перехватываемые команды в нижнем регистре, без ведущего «/». */
         public final List<String> commandOverrides;
@@ -1016,22 +1038,22 @@ public class Config {
                 "pos1", "pos2", "hpos1", "hpos2", "sel", "deselect", "gsel",
                 "set", "replace", "walls", "outline", "smooth", "move", "stack",
                 "regen", "undo", "redo", "copy", "cut", "paste", "rotate", "flip");
-        /** true — перехватывать встроенный список (BUILT_IN_OVERRIDES).
-         *  false — перехватывать ТОЛЬКО то, что перечислено в command-overrides. */
+        /** true - перехватывать встроенный список (BUILT_IN_OVERRIDES).
+         *  false - перехватывать ТОЛЬКО то, что перечислено в command-overrides. */
         public final boolean builtInOverrides;
-        /** true — читать выделение WorldEdit/FAWE и отдавать его как наше. */
+        /** true - читать выделение WorldEdit/FAWE и отдавать его как наше. */
         public final boolean importSelection;
         /** Право на импорт выделения WE (пусто = bypassPermission). */
         public final String importPermission;
         /** Период живой синхронизации выделения из WE, в тиках (0 = выключить). */
         public final int importIntervalTicks;
-        /** true — писать игроку, что команда //wand заменена на нашу (громко, шумно). */
+        /** true - писать игроку, что команда //wand заменена на нашу (громко, шумно). */
         public final boolean notifyCommandOverridden;
-        /** true — писать игроку, что WE-инструмент отвязан (громко, шумно). */
+        /** true - писать игроку, что WE-инструмент отвязан (громко, шумно). */
         public final boolean notifyToolUnbound;
-        /** true — писать игроку, что WE-инструмент пришлось отменить (важно: отладка). */
+        /** true - писать игроку, что WE-инструмент пришлось отменить (важно: отладка). */
         public final boolean notifyToolBlocked;
-        /** true — писать игроку об отмене клика по blocked-materials (важно: отладка). */
+        /** true - писать игроку об отмене клика по blocked-materials (важно: отладка). */
         public final boolean notifyMaterialBlocked;
 
         WeCompatOptions(ConfigurationSection s) {
@@ -1053,7 +1075,7 @@ public class Config {
                 importPermission = "";
                 importIntervalTicks = 20;
                 // Шумные «информационные» сообщения выключены по умолчанию,
-                // предупреждения об отмене — включены.
+                // предупреждения об отмене - включены.
                 notifyCommandOverridden = false;
                 notifyToolUnbound = false;
                 notifyToolBlocked = true;
@@ -1099,7 +1121,7 @@ public class Config {
             return admin || p.hasPermission(bypassPermission);
         }
 
-        /** Команда из списка перехвата? cmd — без «/», в любом регистре. */
+        /** Команда из списка перехвата? cmd - без «/», в любом регистре. */
         public boolean isOverridden(String cmd) {
             if (!overrideCommands || cmd == null) {
                 return false;
@@ -1112,7 +1134,6 @@ public class Config {
          * Команда из встроенного списка WE (expand/chunk/pos1/...)?
          * Работает, только если включён built-in-overrides.
          *
-         * @param base имя команды без ведущих слешей ("expand").
          */
         public boolean isBuiltInOverridden(String base) {
             if (!overrideCommands || !builtInOverrides || base == null) {
@@ -1128,14 +1149,14 @@ public class Config {
     }
 
     /** Группа-шаблон прав на флаги (config.yml flag-groups). Право
-     *  qqregions.flags.group.<имя> открывает сразу весь список флагов —
+     *  qqregions.flags.group.<имя> открывает сразу весь список флагов -
      *  выдача «пачкой» вместо права на каждый флаг по отдельности. */
     public static class FlagGroup {
         /** Полное право группы (qqregions.flags.group.<имя>, id в нижнем регистре). */
         public final String permission;
         /** Ид флагов группы (нижний регистр). */
         public final Set<String> flags;
-        /** true — "[*]" в списке: открывает все флаги (для не-админов). */
+        /** true - "[*]" в списке: открывает все флаги (для не-админов). */
         public final boolean all;
 
         FlagGroup(String key, Set<String> flags, boolean all) {
@@ -1205,8 +1226,8 @@ public class Config {
      * блоков, поэтому у высоких областей (например, сгенерированный чанком
      * куб на всю высоту мира) нет «дыр» из сотен блоков. По высоте к рёбрам
      * добавляются горизонтальные «кольца» (прямоугольники по периметру) на
-     * каждом ring-step-м уровне — широкие регионы видно даже из середины.
-     * max-points — жёсткий потолок точек; при превышении контур прореживается
+     * каждом ring-step-м уровне - широкие регионы видно даже из середины.
+     * max-points - жёсткий потолок точек; при превышении контур прореживается
      * равномерно (рёбра/кольца не пропадают, но шаг может стать больше max-gap).
      */
     public static class OutlineOptions {
@@ -1216,9 +1237,9 @@ public class Config {
         public final int maxPoints;
         /** Рисовать ли горизонтальные «кольца» по высоте (труба из квадратов). */
         public final boolean ringsEnabled;
-        /** Шаг колец по Y в блоках (<= 0 — только верх и низ, без колец). */
+        /** Шаг колец по Y в блоках (<= 0 - только верх и низ, без колец). */
         public final int ringStep;
-        /** Шаг сетки-«квадратов» на верхней/нижней ПЛОСКОСТЯХ региона (<=1 — сетки нет). */
+        /** Шаг сетки-«квадратов» на верхней/нижней ПЛОСКОСТЯХ региона (<=1 - сетки нет). */
         public final int gridStep;
 
         OutlineOptions(ConfigurationSection s) {
@@ -1249,20 +1270,20 @@ public class Config {
         /** Подстановки для пустых списков владельцев/участников и разделитель имён. */
         public final String labelEmpty;
         public final String labelSeparator;
-        /** Сколько имён показывать в %owners_short%/%members_short%, остальные — «+N». */
+        /** Сколько имён показывать в %owners_short%/%members_short%, остальные - «+N». */
         public final int labelShortNames;
         public final String pvpOn;
         public final String pvpOff;
         public final String pvpInherit;
-        /** "terrain" — как раньше, по блокам рельефа; "markers" — ровный пунктир по границе. */
+        /** "terrain" - как раньше, по блокам рельефа; "markers" - ровный пунктир по границе. */
         public final String highlightShape;
         /** Шаг точек пунктира по границе региона, в блоках. */
         public final int markerSpacing;
-        /** Высота точек: Integer.MIN_VALUE — автоматически (высота игрока). */
+        /** Высота точек: Integer.MIN_VALUE - автоматически (высота игрока). */
         public final int markerY;
-        /** Иконка waypoint для точек; пусто — цветная точка. */
+        /** Иконка waypoint для точек; пусто - цветная точка. */
         public final String markerIcon;
-        /** RGB точки; -1 — цвет роли (владелец/участник/чужой). */
+        /** RGB точки; -1 - цвет роли (владелец/участник/чужой). */
         public final int markerColor;
         /** Максимум маркеров на игрока (протокол Diorama: 256). */
         public final int markerMax;
@@ -1273,17 +1294,17 @@ public class Config {
         public final String gpsMarkerIcon;
         public final int gpsMarkerColor;
         public final String gpsMarkerText;
-        /** Пусто — все миры; иначе только перечисленные (имя папки мира). */
+        /** Пусто - все миры; иначе только перечисленные (имя папки мира). */
         public final Set<String> worlds;
         /** Включён ли фильтр имён регионов для оверлеев на карте. */
         public final boolean regionFilterEnabled;
-        /** "whitelist" — показывать только перечисленные; "blacklist" — скрывать их. */
+        /** "whitelist" - показывать только перечисленные; "blacklist" - скрывать их. */
         public final String regionFilterType;
         /** Имена регионов фильтра (в нижнем регистре). */
         public final Set<String> regionFilter;
         /** Включён ли фильтр NPC/«фейковых игроков» на карте и радаре Diorama. */
         public final boolean npcFilterEnabled;
-        /** "whitelist" — показывать только перечисленных; "blacklist" — скрывать их. */
+        /** "whitelist" - показывать только перечисленных; "blacklist" - скрывать их. */
         public final String npcFilterType;
         /** Имена NPC для фильтра (в нижнем регистре, без цветовых кодов). */
         public final Set<String> npcFilterNames;
@@ -1307,7 +1328,7 @@ public class Config {
             String fmt = s == null ? "%region%" : s.getString("label-format", "%region%");
             labelFormat = fmt == null || fmt.isEmpty() ? "%region%" : fmt;
             ConfigurationSection lv = s == null ? null : s.getConfigurationSection("label-values");
-            labelEmpty = lv == null ? "—" : lv.getString("empty", "—");
+            labelEmpty = lv == null ? "-" : lv.getString("empty", "-");
             labelSeparator = lv == null ? ", " : lv.getString("separator", ", ");
             labelShortNames = Math.max(1, Math.min(20,
                     lv == null ? 2 : lv.getInt("short-names", 2)));
@@ -1378,7 +1399,7 @@ public class Config {
 
         /**
          * Разрешён ли регион к показу по фильтру {@code diorama.region-filter}.
-         * Сравнение ID без учёта регистра. При выключенном фильтре — всё можно.
+         * Сравнение ID без учёта регистра. При выключенном фильтре - всё можно.
          */
         public boolean regionAllowed(String regionId) {
             if (!regionFilterEnabled || regionId == null) {
@@ -1391,7 +1412,7 @@ public class Config {
         /**
          * Разрешён ли NPC/«фейковый игрок» к показу на карте и радаре.
          * Имена сравниваются без учёта регистра и цветовых кодов.
-         * При выключенном фильтре — всё можно.
+         * При выключенном фильтре - всё можно.
          */
         public boolean npcAllowed(String name) {
             if (!npcFilterEnabled) {
@@ -1443,7 +1464,7 @@ public class Config {
                 char c = s.charAt(i);
                 if (c == '\u00A7' || c == '&') {
                     char next = i + 1 < s.length() ? s.charAt(i + 1) : '\0';
-                    // §x§R§R§G§G§B§B — «hex»-цвет.
+                    // §x§R§R§G§G§B§B - «hex»-цвет.
                     if (next == 'x' || next == 'X') {
                         int j = i + 2;
                         int pairs = 0;
@@ -1527,14 +1548,14 @@ public class Config {
     /**
      * Подсветка регионов: /region visible + флаг territory-visible.
      * Контур региона рисуется окном showMillis, потом гаснет сам; повторное
-     * срабатывание флага — не чаще cooldownMillis на игрока и регион.
+     * срабатывание флага - не чаще cooldownMillis на игрока и регион.
      */
     public static class HighlightOptions {
         public final boolean enabled;
         public final boolean flagEnabled;
         public final String type;
         /** Тип ручной подсветки (кнопка @highlight и /region view без типа):
-         *  PARTICLES/BLOCKS/TERRITORY, AUTO — как typeOf(игрока). */
+         *  PARTICLES/BLOCKS/TERRITORY, AUTO - как typeOf(игрока). */
         public final String manualType;
         public final int showSeconds;
         public final long showMillis;
@@ -1550,7 +1571,7 @@ public class Config {
         public final boolean showOnExit;
         /** Как часто пере-сканировать рельеф территории (сек) при показе TERRITORY. */
         public final int terrainCacheSeconds;
-        /** Отображение TERRITORY: PARTICLES — частицы над блоками, BLOCKS — дисплей-«забор». */
+        /** Отображение TERRITORY: PARTICLES - частицы над блоками, BLOCKS - дисплей-«забор». */
         public final String terrainDisplay;
         /** Параметры «забора» (terrainDisplay: BLOCKS). */
         public final TerrainFenceOptions fence;
@@ -1558,7 +1579,7 @@ public class Config {
         public final Set<Material> territoryIgnore;
         /** Блоки, на которых «забор» (TERRITORY+BLOCKS) ВСЁ РАВНО стоит,
          *  даже если они не непрозрачные (лёд и т.п.). Без этого поиск опоры
-         *  проваливался сквозь лёд на блок ниже — «забор падал». */
+         *  проваливался сквозь лёд на блок ниже - «забор падал». */
         public final Set<Material> territoryFenceSupport;
         public final ParticleOptions particles;
 
@@ -1601,7 +1622,7 @@ public class Config {
             scanTicks = Math.max(1, s.getInt("scan-ticks", 20));
             cooldownMillis = Math.max(0, s.getInt("cooldown-seconds", 10)) * 1000L;
             // Радиус АВТО-показа «своих» регионов (владелец/участник) вокруг игрока;
-            // 0 = только регионы, в которых игрок стоит. Чужие — только по флагу ALLOW.
+            // 0 = только регионы, в которых игрок стоит. Чужие - только по флагу ALLOW.
             autoShowRadius = Math.max(0, s.getInt("auto-show-radius", 16));
             blockScale = (float) s.getDouble("block-scale", 0.35);
             String mat = s.getString("block", "GLASS");
@@ -1664,13 +1685,13 @@ public class Config {
      */
     public static class GpsOptions {
         public final boolean enabled;
-        /** BOSSBAR — боссбар; COMPASS — текст через %qqregions_gps%. */
+        /** BOSSBAR - боссбар; COMPASS - текст через %qqregions_gps%. */
         public final boolean bossbar;
         /** LOCATOR: метка в локаторе (нужен PacketEvents, только если true). */
         public final boolean locator;
-        /** Цвет метки 0xRRGGBB; -1 — по умолчанию клиента. */
+        /** Цвет метки 0xRRGGBB; -1 - по умолчанию клиента. */
         public final int locatorColor;
-        /** Стиль иконки: true — «бантик», false — обычная. */
+        /** Стиль иконки: true - «бантик», false - обычная. */
         public final boolean locatorBowtie;
         /** Писать в консоль, что и куда отправлено в локатор. */
         public final boolean locatorDebug;
@@ -1682,7 +1703,7 @@ public class Config {
         /** Постоянный actionbar с дистанцией (gps.actionbar). */
         public final boolean actionbar;
         public final String actionbarText;
-        /** Что подставляется в {target}, если цель — координаты (для территории — её имя). */
+        /** Что подставляется в {target}, если цель - координаты (для территории - её имя). */
         public final String coordsSymbol;
         /** Уведомления при прибытии: actionbar / title+subtitle / чат / боссбар. */
         public final boolean arrActionbar;
@@ -1710,7 +1731,7 @@ public class Config {
         public final long defaultDurationMillis;
         /** Сколько держать «Вы на месте» после прибытия (мс), затем GPS выключается. */
         public final long arrivedHoldMillis;
-        /** Радиус «прибытия» (блоков): до цели (для территории — до её границы). 16 = чанк. */
+        /** Радиус «прибытия» (блоков): до цели (для территории - до её границы). 16 = чанк. */
         public final double arriveRadius;
         /** Флаг региона, запрещающий GPS (allow = запрещён). */
         public final String blockFlag;
@@ -1893,9 +1914,9 @@ public class Config {
     /**
      * Параметры блок-дисплеев TERRITORY (highlight.territory.fence, работает при
      * type: TERRITORY и territory.display: BLOCKS). Блок-дисплеи ставятся
-     * ОТДЕЛЬНЫМИ «штакетинами»: размеры каждого — width вдоль границы,
-     * height вверх, thickness поперёк; расстояние между ЦЕНТРАМИ соседей —
-     * spacing; сдвиг вверх/вниз — offset.
+     * ОТДЕЛЬНЫМИ «штакетинами»: размеры каждого - width вдоль границы,
+     * height вверх, thickness поперёк; расстояние между ЦЕНТРАМИ соседей -
+     * spacing; сдвиг вверх/вниз - offset.
      */
     public static class TerrainFenceOptions {
         public final Material material;
@@ -1914,7 +1935,6 @@ public class Config {
         /** Сдвиг ПОПЕРЁК границы (в блоках); + = НАРУЖУ из региона, − = внутрь.
          *  Дефолт 0.5 = центр штакетины на ЛИНИИ границы региона (по контуру). */
         public final double acrossOffset;
-        /** Светиться ли (glow) в цвет highlight.particles.dust-color. */
         public final boolean glow;
         /** Целый шаг между столбиками вдоль границы (1 = каждый блок, 2 = каждый второй...). */
         public final int step;
@@ -1928,7 +1948,6 @@ public class Config {
         public final long recalcMillis;
         /** LINE: частиц на один блок границы (1..8). */
         public final int lineDensity;
-        /** LINE: размер частицы DUST. */
         public final float lineSize;
         /** LINE: подъём линии над верхней гранью блока (в блоках). */
         public final double lineLift;
@@ -1940,7 +1959,7 @@ public class Config {
         public final int lineRadius;
         /** LINE: как часто посылать частицы (серверные тики, шаг 5). */
         public final int lineUpdateTicks;
-        /** LINE: STEADY — ровное горение, PULSE — плавное угасание и появление. */
+        /** LINE: STEADY - ровное горение, PULSE - плавное угасание и появление. */
         public final String lineMode;
         /** LINE (PULSE): период одного цикла угасания/появления, секунды. */
         public final double linePulseSeconds;
@@ -1991,7 +2010,7 @@ public class Config {
             width = Math.max(0.05, s == null ? 0.3 : s.getDouble("width", 0.3));
             thickness = Math.max(0.05, s == null ? 0.3 : s.getDouble("thickness", 0.3));
             spacing = Math.max(0.1, s == null ? 1.0 : s.getDouble("spacing", 1.0));
-            // Шаг — целое число блоков (ключ step; старый spacing читается как fallback).
+            // Шаг - целое число блоков (ключ step; старый spacing читается как fallback).
             step = Math.max(1, (int) Math.round(s == null ? 1.0 : s.getDouble("step", spacing)));
             radiusH = Math.max(8, Math.min(128, s == null ? 48 : s.getInt("radius-horizontal", 48)));
             radiusV = Math.max(4, Math.min(128, s == null ? 32 : s.getInt("radius-vertical", 32)));
@@ -2078,7 +2097,7 @@ public class Config {
                 normalColor = BarColor.WHITE;
                 normalText = "&8[{current}&8/&8{max}&8] &7блоков";
                 fullColor = BarColor.RED;
-                fullText = "&8{value-color}{current}&8/&8{max}&8 — максимум блоков!";
+                fullText = "&8{value-color}{current}&8/&8{max}&8 - максимум блоков!";
                 conflictColor = BarColor.YELLOW;
                 conflictText = "&7Выделение пересекает чужую территорию!";
                 valueColor = "&f";
@@ -2097,7 +2116,7 @@ public class Config {
             normalColor = Colors.bar(s.getString("normal.color", "WHITE"), BarColor.WHITE);
             normalText = s.getString("normal.text", "&8[{current}&8/&8{max}&8] &7блоков");
             fullColor = Colors.bar(s.getString("full.color", "RED"), BarColor.RED);
-            fullText = s.getString("full.text", "&8{value-color}{current}&8/&8{max}&8 — максимум блоков!");
+            fullText = s.getString("full.text", "&8{value-color}{current}&8/&8{max}&8 - максимум блоков!");
             conflictColor = Colors.bar(s.getString("conflict.color", "YELLOW"), BarColor.YELLOW);
             conflictText = s.getString("conflict.text", "&7Выделение пересекает чужую территорию!");
             valueColor = s.getString("value-color", "&f");
@@ -2106,11 +2125,11 @@ public class Config {
 
     /**
      * Экшнбар/боссбар статуса выделения для ВСЕХ способов select:
-     *  - interactive-actionbar — обновляемый цветной текст в экшнбаре во время
-     *    интерактивного select (тексты/цвета — из bossbar.normal/full/conflict);
-     *  - command-show — экшнбар+боссбар после командных выделений (pos, point,
+     *  - interactive-actionbar - обновляемый цветной текст в экшнбаре во время
+     *    интерактивного select (тексты/цвета - из bossbar.normal/full/conflict);
+     *  - command-show - экшнбар+боссбар после командных выделений (pos, point,
      *    max, chunk, expand, outset) на show-seconds;
-     *  - info — отдельный экшнбар с доп. информацией (высоты, конфликты) для
+     *  - info - отдельный экшнбар с доп. информацией (высоты, конфликты) для
      *    всех способов select, поверх основного статуса/боссбара.
      */
     public static class SelectStatusOptions {
@@ -2173,7 +2192,7 @@ public class Config {
     }
 
     /**
-     * Защита механик (главное — клики меню) от лага/высокого пинга:
+     * Защита механик (главное - клики меню) от лага/высокого пинга:
      * при включённом guard действие отменяется, если TPS сервера ниже
      * min-tps или пинг игрока выше max-ping. По умолчанию выключено.
      * Предотвращает «дюп» предметов из кнопок меню при лагах.
@@ -2209,16 +2228,15 @@ public class Config {
     /**
      * Задержка перед телепортом (кнопка «телепорт» в info-меню, флаг
      * teleport-owners и любой другой платный/отложенный телепорт).
-     *   enabled            — включена ли задержка вообще (false = телепорт мгновенно)
-     *   seconds            — сколько секунд ждать перед телепортом (по умолчанию 10)
-     *   actionbar          — текст-шаблон обратного отсчёта в actionbar; поддерживает
-     *                        {seconds} — сколько секунд осталось
-     *   cancel.on-damage        — отменять при получении урона
-     *   cancel.on-deal-damage   — отменять, если игрок сам кого-то ударил
-     *   cancel.on-move          — отменять при любом перемещении (смена X/Y/Z, не только взгляд)
-     *   cancel.on-quit          — отменять (без сообщения, игрок уже не онлайн) при выходе с сервера
-     *   cancel.on-death         — отменять при смерти
-     *   cancel.on-teleport      — отменять, если игрока телепортировали чем-то другим
+     *   enabled            - включена ли задержка вообще (false = телепорт мгновенно)
+     *   seconds            - сколько секунд ждать перед телепортом (по умолчанию 10)
+     *   actionbar          - текст-шаблон обратного отсчёта в actionbar; поддерживает
+     *                        {seconds} - сколько секунд осталось
+     *   cancel.on-damage        - отменять при получении урона
+     *   cancel.on-move          - отменять при любом перемещении (смена X/Y/Z, не только взгляд)
+     *   cancel.on-quit          - отменять (без сообщения, игрок уже не онлайн) при выходе с сервера
+     *   cancel.on-death         - отменять при смерти
+     *   cancel.on-teleport      - отменять, если игрока телепортировали чем-то другим
      */
     public static class TeleportDelayOptions {
         public final boolean enabled;
@@ -2262,16 +2280,16 @@ public class Config {
 
     /**
      * Рынок: продажа и аренда регионов через Vault.
-     *   economy.enabled        — использовать Vault
-     *   economy.symbol         — знак валюты (например ₽, $)
-     *   economy.symbol-position — BEFORE | AFTER
-     *   economy.decimal-places — сколько знаков после запятой (0-2)
-     *   economy.grouping       — группировать разряды (1000 -> 1 000)
-     *   economy.group-separator — разделитель разрядов ("," / "." / " ")
-     *   economy.decimal-separator — разделитель дробной части ("." / ",")
-     *   rent.grant             — MEMBER (арендатор участник) | OWNER (владелец)
-     *   rent.charge            — ONCE (платёж один раз за срок) | PERIOD (списывать каждый период)
-     *   rent.period-minutes    — период списания/перепроверки (при PERIOD)
+     *   economy.enabled        - использовать Vault
+     *   economy.symbol         - знак валюты (например ₽, $)
+     *   economy.symbol-position - BEFORE | AFTER
+     *   economy.decimal-places - сколько знаков после запятой (0-2)
+     *   economy.grouping       - группировать разряды (1000 -> 1 000)
+     *   economy.group-separator - разделитель разрядов ("," / "." / " ")
+     *   economy.decimal-separator - разделитель дробной части ("." / ",")
+     *   rent.grant             - MEMBER (арендатор участник) | OWNER (владелец)
+     *   rent.charge            - ONCE (платёж один раз за срок) | PERIOD (списывать каждый период)
+     *   rent.period-minutes    - период списания/перепроверки (при PERIOD)
      */
     public static class MarketOptions {
         public final boolean enabled;
@@ -2292,13 +2310,12 @@ public class Config {
          *  Меньше этого владелец не сможет выставить арендный срок (кнопка
          *  «Шифт+ПКМ» в его объявлении). */
         public final long rentMinMinutes;
-        /** Макс. срок аренды днях из конфига → минуты (market.rent.max-duration-days). */
         public final long rentMaxMinutes;
         /** Автовозврат с автопродлением: после окончания аренды объявление
          *  автоматически снова выставляется в маркете (market.rent.auto-rent). */
         public final boolean autoRent;
         /** Телепорт «посмотреть в живую» (ЛКМ по СВОЕМУ объявлению во «Все»,
-         *  по продаже во вкладке «Мои»): market.teleport-enabled. Если false —
+         *  по продаже во вкладке «Мои»): market.teleport-enabled. Если false -
          *  бесплатный телепорт к регионам из объявлений отключён совсем,
          *  чтобы предложения не работали как бесплатные точки /warp. */
         public final boolean teleportEnabled;
@@ -2309,8 +2326,8 @@ public class Config {
         /** Срок жизни ПРИВАТНОГО предложения в минутах (market.offer-timeout-minutes). */
         public final long offerTimeoutMillis;
         /** Что сделать с ПРИВАТНЫМ предложением по истечении срока
-         *  (market.offer-timeout-action): RELIST — перевыставить публично;
-         *  CANCEL — снять объявление с рынка. */
+         *  (market.offer-timeout-action): RELIST - перевыставить публично;
+         *  CANCEL - снять объявление с рынка. */
         public final OfferTimeoutAction offerTimeoutAction;
         /** Голограммы-вывески рынка (market.market-holo). */
         public final MarketHoloOptions marketHolo;
@@ -2451,24 +2468,24 @@ public class Config {
 
     /**
      * Рейд клана на чужой регион (кнопка в info-меню у роли other).
-     *   min-attackers       — мин. число нападающих (членов клана) в регионе для старта;
-     *   online-percent      — мин. % ОНЛАЙН-членов клана, которые должны быть в регионе
+     *   min-attackers       - мин. число нападающих (членов клана) в регионе для старта;
+     *   online-percent      - мин. % ОНЛАЙН-членов клана, которые должны быть в регионе
      *                         (трактовка значения: < 1 = доля (0.5 = 50%), >= 1 = проценты (50 = 50%));
-     *   capture-time        — секунды фазы захвата (все нападающие должны ПРОДЕРЖАТЬСЯ в регионе,
-     *                         выход любого — сброс);
-     *   thief-time          — секунды, которые «вор» держит доступ к региону;
-     *   cooldown-time       — секунды кулдауна региона после завершения рейда;
-     *   blacklist           — регионы (id), которые нельзя рейдить;
-     *   owners-offline-required — владельцы/участники региона должны быть офлайн для старта;
-     *   abort-on-owner-online  — сорвать рейд, если владелец/участник региона зашёл во время захвата;
-     *   economy             — списание монет (PLAYER = баланс инициатора, CLAN = банк клана);
-     *   clan-currency       — своя валюта банка клана (символ/формат), показывается,
+     *   capture-time        - секунды фазы захвата (все нападающие должны ПРОДЕРЖАТЬСЯ в регионе,
+     *                         выход любого - сброс);
+     *   thief-time          - секунды, которые «вор» держит доступ к региону;
+     *   cooldown-time       - секунды кулдауна региона после завершения рейда;
+     *   blacklist           - регионы (id), которые нельзя рейдить;
+     *   owners-offline-required - владельцы/участники региона должны быть офлайн для старта;
+     *   abort-on-owner-online  - сорвать рейд, если владелец/участник региона зашёл во время захвата;
+     *   economy             - списание монет (PLAYER = баланс инициатора, CLAN = банк клана);
+     *   clan-currency       - своя валюта банка клана (символ/формат), показывается,
      *                         когда economy.source = CLAN (не путать с Vault);
-     *   display.thief-bar   — персональный боссбар таймера вора (виден только вору);
-     *   notify.thief-end    — приватное уведомление вору об истечении таймера.
+     *   display.thief-bar   - персональный боссбар таймера вора (виден только вору);
+     *   notify.thief-end    - приватное уведомление вору об истечении таймера.
      *
      * Время в плейсхолдерах {time} боссбаров/уведомлений форматируется правилом
-     * time-format.units (единицы надписей — из lang.yml menu.time-*).
+     * time-format.units (единицы надписей - из lang.yml menu.time-*).
      */
     public static class RaidOptions {
         public final boolean enabled;
@@ -2482,7 +2499,7 @@ public class Config {
         public final boolean abortOnOwnerOnline;
         public final RaidEconomy economy;
         public final RaidDisplay display;
-        /** Валюта банка клана (raid.clan-currency) — отображается, когда
+        /** Валюта банка клана (raid.clan-currency) - отображается, когда
          *  economy.source = CLAN. НЕ путать с Vault-валютой рынка. */
         public final ClanCurrency clanCurrency;
         public final RaidNotify notifyStart;
@@ -2540,7 +2557,7 @@ public class Config {
 
         /**
          * Списание при выборе «вора»; PLAYER вычитает процент с баланса нападающего
-         * (инициатора), CLAN — процент с банка клана (JustTeams).
+         * (инициатора), CLAN - процент с банка клана (JustTeams).
          */
         public static class RaidEconomy {
             public final boolean enabled;
@@ -2566,7 +2583,7 @@ public class Config {
             }
         }
 
-        /** Валюта банка клана (raid.clan-currency). Отдельный формат и символ —
+        /** Валюта банка клана (raid.clan-currency). Отдельный формат и символ -
          *  это СВОЯ валюта кланов (для рейдов/баланса клана), она не связана с
          *  Vault-балансом игроков. Используется, когда economy.source = CLAN. */
         public static class ClanCurrency {
@@ -2700,8 +2717,8 @@ public class Config {
             }
         }
 
-        /** Оповещение стадии рейда. message — если не пусто, шлётся в чат всем
-         *  (или приватно для notify.*); commands — исполняются как asConsole!/asPlayer!. */
+        /** Оповещение стадии рейда. message - если не пусто, шлётся в чат всем
+         *  (или приватно для notify.*); commands - исполняются как asConsole!/asPlayer!. */
         public static class RaidNotify {
             public final String message;
             public final List<String> commands;

@@ -40,71 +40,42 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /**
- * Менеджер GUI-меню. Загружает файлы из папки menus/, хранит открытые
- * меню и обновляет их по update_interval, исполняет команды кнопок.
  */
 public class MenuManager implements Listener {
 
-    /** Режимы сортировки предложений рынка (переключаются @sort):
-     *  название A-Z/Z-A, цена по возрастанию/убыванию, по умолчанию. */
     private static final List<String> MARKET_SORT = List.of("name-az", "name-za",
             "price-asc", "price-desc", "default");
 
-    /** Режимы сортировки выбора территории (переключаются @rpsort):
-     *  близкие/дальние/по A-Z/Z-A/по людям +-, по площади +-. */
     private static final List<String> REGION_SORT = List.of("near", "far", "az", "za",
             "members-asc", "members-desc", "area-asc", "area-desc");
 
-    /** Режимы сортировки поиска игроков (переключаются @ps-sort): A-Z/Z-A,
-     *  по балансу (богатые сверху), по числу регионов +-, по дистанции +-. */
     private static final List<String> PLAYER_SORT = List.of("az", "za", "balance",
             "regions-asc", "regions-desc", "dist-far", "dist-near");
 
-    /** Роль-фильтр меню «Территория» (@mrrole): все / только владения /
-     *  только участие. */
     private static final List<String> MR_ROLE = List.of("all", "owned", "membered");
 
-    /** Режимы сортировки меню «Территория» (@mrsort): ближайшие / дальние /
-     *  A-Z / Z-A / А-Я / Я-А / цифры-символы первыми / самые большие. */
     private static final List<String> MR_SORT = List.of("near", "far", "az", "za",
             "ru", "ru-desc", "sym", "largest");
 
-    /** Режимы сортировки флагов в меню флагов (@flag-sort):
-     *  en — A-Z по английскому имени, ru — А-Я по переводу, en-desc — Z-A,
-     *  ru-desc — Я-А. */
     private static final List<String> FLAG_SORT = List.of("en", "ru", "en-desc", "ru-desc");
 
-    /** файл (без .yml) -> упорядоченные по приоритету шаблоны */
     private final Map<String, List<Menu>> menus = new HashMap<>();
-    /** open-commands: команда -> файл меню (свои команды-открыватели). */
     private final Map<String, String> openCommandMenus = new HashMap<>();
     private final java.util.List<org.bukkit.command.Command> registeredOpen = new ArrayList<>();
     private final java.util.List<String> registeredOpenNames = new ArrayList<>();
     private final Map<UUID, OpenMenu> open = new HashMap<>();
-    /** ожидание ввода ника для добавления: UUID -> контекст промпта.
-     *  Храним копию OpenMenu: открытие чата закрывает инвентарь (onClose
-     *  чистит open), но промпт должен пережить это и обработать сообщение. */
     private final Map<UUID, AddPrompt> pendingAdd = new ConcurrentHashMap<>();
-    /** Промпт ввода значения флага (строковые/наборные/числовые флаги). */
     private final Map<UUID, FlagPrompt> pendingFlagInput = new ConcurrentHashMap<>();
-    /** Ожидание поискового запроса в чат: значение = SearchPrompt(kind: flag|market|region). */
     private final Map<UUID, SearchPrompt> pendingSearch = new ConcurrentHashMap<>();
-    /** Ожидание ввода срока объявления аренды в чат: UUID -> предложение. */
     private final Map<UUID, dev.qqregions.market.Offer> pendingDur = new ConcurrentHashMap<>();
-    /** Ожидание ввода срока АРЕНДЫ (период арендатора) в чат: UUID -> предложение. */
     private final Map<UUID, dev.qqregions.market.Offer> pendingPeriod = new ConcurrentHashMap<>();
-    /** История переходов между меню для кнопки @back. */
+    /** История навигации для кнопки @back. */
     private final Map<UUID, Deque<NavState>> history = new HashMap<>();
-    /** Ожидающие отложенные телепорты (кнопка «телепорт», флаг teleport-owners
-     *  и т.п.): UUID игрока -> состояние отсчёта. Отменяется при уроне/движении/
-     *  смерти/выходе/стороннем телепорте — см. config.teleport-delay.cancel.*. */
+    /** Активная задача отложенного телепорта (по игроку) — для отмены по config.teleport-delay.cancel.*. */
     private final Map<UUID, PendingTeleport> pendingTeleports = new ConcurrentHashMap<>();
-    /** Пока true для данного игрока — ИГНОРИРУЕМ PlayerTeleportEvent как «чужой»:
-     *  это наш собственный финальный телепорт по истечении задержки. */
     private final Set<UUID> executingOwnTeleport = java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final QQRegions plugin;
 
-    /** Состояние одного ожидающего отложенного телепорта. */
     private static final class PendingTeleport {
         final int taskId;
         final org.bukkit.Location from;
@@ -125,9 +96,6 @@ public class MenuManager implements Listener {
         if (!dir.exists()) {
             dir.mkdirs();
         }
-        // Авто-обновление файлов меню из jar: при смене config-version
-        // файл пересоздаётся (старая версия — <имя>.old), новые кнопки и
-        // раскладки подхватываются без ручной правки.
         String[] menuResources = {
                 "menus/flags.yml", "menus/info.yml", "menus/players.yml",
                 "menus/market.yml", "menus/flagshop.yml", "menus/blocks.yml",
@@ -149,15 +117,11 @@ public class MenuManager implements Listener {
             }
         }
         registerOpenCommands();
-        // Перезагрузка (/region reload) отменяет незавершённые чат-промпты:
-        // иначе «введи ник/поиск/срок» продолжает глотать чат после релоада.
         pendingAdd.clear();
         pendingSearch.clear();
         pendingDur.clear();
         pendingPeriod.clear();
         pendingFlagInput.clear();
-        // Отложенные телепорты переживают /region reload (иначе отсчёт обрывается
-        // молча без сообщения) — отменяем честно, через cancelPendingTeleport.
         for (UUID id : new ArrayList<>(pendingTeleports.keySet())) {
             Player pl = Bukkit.getPlayer(id);
             if (pl != null) {
@@ -171,9 +135,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Снять все ожидающие чат-промпты игрока (ввод ника/поиск/срок). Вызывается
-     *  при уроне, смерти, выходе/кике, смене мира и перезагрузке — иначе
-     *  «забытый» промпт продолжает глотать следующий чат игрока. */
     public void cancelPlayerPrompts(Player p) {
         UUID id = p.getUniqueId();
         pendingAdd.remove(id);
@@ -193,9 +154,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Отмена отложенного телепорта, если игрок САМ кого-то ударил
-     *  (cancel.on-deal-damage). Урон себе же (например, кактус через
-     *  EntityDamageEvent) сюда не попадает — это отдельная причина. */
     @EventHandler
     public void onPlayerDealDamage(EntityDamageByEntityEvent e) {
         if (e.getDamager() instanceof Player p
@@ -204,8 +162,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Отмена отложенного телепорта при движении (cancel.on-move). Смотрим
-     *  только смену блочных координат — поворот камеры на месте не отменяет. */
     @EventHandler
     public void onPlayerMove(PlayerMoveEvent e) {
         if (!pendingTeleports.containsKey(e.getPlayer().getUniqueId())
@@ -223,15 +179,10 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** true, пока выполняется НАШ отложенный телепорт (кнопка/флаг): другие
-     *  системы (например, сессия выделения) не должны считать его внешним. */
     public boolean isOwnTeleport(UUID id) {
         return executingOwnTeleport.contains(id);
     }
 
-    /** Отмена отложенного телепорта, если игрока телепортировали чем-то ДРУГИМ
-     *  (cancel.on-teleport) — наш собственный финальный телепорт по истечении
-     *  задержки игнорируется через executingOwnTeleport. */
     @EventHandler(ignoreCancelled = true)
     public void onPlayerTeleport(PlayerTeleportEvent e) {
         UUID id = e.getPlayer().getUniqueId();
@@ -270,9 +221,6 @@ public class MenuManager implements Listener {
         cancelPlayerPrompts(e.getPlayer());
     }
 
-    /** Снять ожидающий отложенный телепорт игрока (если есть). silent=false —
-     *  без сообщения об отмене (игрок умер/вышел и всё равно его не увидит
-     *  либо видит системное сообщение о смерти/выходе отдельно). */
     private void cancelPendingTeleport(Player p, boolean notify) {
         PendingTeleport pt = pendingTeleports.remove(p.getUniqueId());
         if (pt == null) {
@@ -285,7 +233,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Зарегистрировать open-commands из всех меню (команда = открыть меню). */
     private void registerOpenCommands() {
         unregisterOpenCommands();
         openCommandMenus.clear();
@@ -341,7 +288,6 @@ public class MenuManager implements Listener {
         registeredOpenNames.clear();
     }
 
-    /** Стандартный контекст для открытия своего меню командой. */
     private Map<String, String> defaultCtx(Player p) {
         Map<String, String> ctx = new HashMap<>();
         ctx.put("world", p.getWorld().getName());
@@ -365,12 +311,11 @@ public class MenuManager implements Listener {
                 java.lang.reflect.Method m = Bukkit.getServer().getClass().getMethod("getCommandMap");
                 return (org.bukkit.command.CommandMap) m.invoke(Bukkit.getServer());
             } catch (Throwable t2) {
-                throw new IllegalStateException("Командная карта недоступна", t2);
             }
         }
+        return null;
     }
 
-    /** Открыть меню флагов региона с учётом роли игрока (owner/member/other). */
     public boolean openFlags(Player player, org.bukkit.World world, ProtectedRegion region) {
         String w = world.getName();
         String r = roleOf(player, region);
@@ -382,7 +327,6 @@ public class MenuManager implements Listener {
         return open(player, "flags", ctx, 0, r);
     }
 
-    /** Роль игрока в регионе: owner / member / other (админ всегда owner). */
     private String roleOf(Player player, ProtectedRegion region) {
         if (player.hasPermission("qqregions.admin") || plugin.wg().isOwner(region, player.getUniqueId())) {
             return WgRoleHolder.OWNER.key;
@@ -393,8 +337,6 @@ public class MenuManager implements Listener {
         return WgRoleHolder.OTHER.key;
     }
 
-    /** Меню игроков региона: список владельцев/участников (клик = убрать),
-     * кнопки добавления владельца/участника через ввод ника в чат. */
     public boolean openPlayers(Player player, org.bukkit.World world, ProtectedRegion region) {
         String role = roleOf(player, region);
         Map<String, String> ctx = new HashMap<>();
@@ -408,7 +350,6 @@ public class MenuManager implements Listener {
         return best != null && render(player, best, ctx, 0, role, Kind.PLAYERS);
     }
 
-    /** Информационное меню региона с учётом роли игрока (owner/member/other). */
     public boolean openInfo(Player player, org.bukkit.World world, ProtectedRegion region) {
         WgRoleHolder r;
         if (player.hasPermission("qqregions.admin") || plugin.wg().isOwner(region, player.getUniqueId())) {
@@ -450,7 +391,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Чем заполняются динамические слоты меню. */
     private enum Kind {
         FLAGS, PLAYERS, MARKET, FLAG_SHOP, BLOCK_SHOP, MY_FLAGS, MAIN, INFO, REGION_SEARCH,
         PLAYER_SEARCH, REGION_PICKER, MY_REGIONS
@@ -495,8 +435,6 @@ public class MenuManager implements Listener {
     }
 
     /**
-     * Открыть меню. При record=true и переходе в ДРУГОЙ файл меню текущее
-     * меню запоминается в истории (кнопка @back возвращает на него).
      */
     public boolean open(Player player, String menuName, Map<String, String> ctx, int page, String role, boolean record) {
         Menu best = pick(player, menuName, role);
@@ -530,7 +468,6 @@ public class MenuManager implements Listener {
         };
     }
 
-    /** Запомнить текущее открытое меню перед переходом в другой файл. */
     private void pushHistory(Player p, String target) {
         OpenMenu cur = open.get(p.getUniqueId());
         if (cur == null || cur.menu.file() == null || cur.menu.file().equalsIgnoreCase(target)) {
@@ -543,9 +480,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Кнопка @back: вернуться к предыдущему меню (без записи в историю).
-     *  Если истории нет (меню открыто командой /region market и т.п.) —
-     *  открываем главное меню территорий, а не «молчим». */
     private void goBack(Player p) {
         Deque<NavState> stack = history.get(p.getUniqueId());
         NavState prev = stack == null ? null : stack.pollFirst();
@@ -553,9 +487,6 @@ public class MenuManager implements Listener {
             if (stack != null && stack.isEmpty()) {
                 history.remove(p.getUniqueId());
             }
-            // Главное меню открывается через openMain, а не open("main", ...):
-            // openMain заполняет контекст ({my-region-lore} и др.), иначе в
-            // кнопке «Моя территория» остаётся сырой {my-region-lore}.
             openMain(p);
             return;
         }
@@ -565,7 +496,6 @@ public class MenuManager implements Listener {
         open(p, prev.menuName, prev.ctx, 0, prev.role, false);
     }
 
-    /** До-заполнить контекст информационного меню, если его открыли из другого. */
     private void enrichInfoContext(Map<String, String> ctx) {
         if (ctx.containsKey("type") && ctx.get("type") != null) {
             return;
@@ -583,12 +513,9 @@ public class MenuManager implements Listener {
         fillRaidCtx(null, region, ctx);
     }
 
-    /** Глобальные заполнители, доступные в ЛЮБОМ меню (единая система):
-     *  валюта рынка {market-price-symbol}, баланс смотрящего {balance}/
-     *  {balance-symbol} и данные клана смотрящего {raid-clan}, {raid-balance},
-     *  {raid-balance-symbol}. Ключи, которые меню/кнопки заполнили раньше
-     *  (например рейд-кнопка info-меню через fillRaidCtx), НЕ перезаписываются
-     *  (putIfAbsent). */
+    /**
+     * Заполняет контекст балансами клана/рейда (putIfAbsent).
+     */
     private void enrichBaseContext(Player player, Map<String, String> ctx) {
         if (player == null) {
             return;
@@ -612,7 +539,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Меню рынка: продажа/аренда регионов. */
     public boolean openMarket(Player player) {
         Map<String, String> ctx = new HashMap<>();
         ctx.put("world", player.getWorld().getName());
@@ -623,7 +549,6 @@ public class MenuManager implements Listener {
         return best != null && render(player, best, ctx, 0, null, Kind.MARKET);
     }
 
-    /** Шаблон меню с наибольшим приоритетом, подходящий роли и игроку. */
     private Menu pick(Player player, String menuName, String role) {
         List<Menu> candidates = menus.get(menuName.toLowerCase(java.util.Locale.ROOT));
         if (candidates == null) {
@@ -640,17 +565,12 @@ public class MenuManager implements Listener {
         return null;
     }
 
-    /** Главное меню территорий: открывается по /region (и алиасам) без аргументов.
-     *  Слот 0 «Назад» добавляется только если включено в config.yml
-     *  (interactive.main-menu.back-enabled) — по умолчанию выключен. */
     public boolean openMain(Player player) {
         Map<String, String> ctx = new HashMap<>();
         ctx.put("world", player.getWorld().getName());
         ctx.put("region", "");
         ctx.put("player", player.getName());
         ctx.put("role", "other");
-        // «Моя территория»: если стоим в регионе — подсказка об управлении,
-        // иначе — предложение выбрать регион (меню выбора территории).
         ProtectedRegion here = plugin.wg().current(player);
         ctx.put("my-region-lore", here != null
                 ? plugin.lang().get("menu.main-myregion-here")
@@ -684,7 +604,6 @@ public class MenuManager implements Listener {
         return true;
     }
 
-    /** Ники владельцев/участников каждый на своей строке (для лора кнопки). */
     private String multilineNicks(ProtectedRegion region, boolean owner) {
         List<String> nick = new ArrayList<>();
         for (dev.qqregions.wg.Wg.Participant pa : plugin.wg().participants(region)) {
@@ -693,7 +612,7 @@ public class MenuManager implements Listener {
             }
         }
         if (nick.isEmpty()) {
-            return "&7—";
+            return "&7-";
         }
         StringBuilder sb = new StringBuilder();
         for (String n : nick) {
@@ -705,9 +624,6 @@ public class MenuManager implements Listener {
         return sb.toString();
     }
 
-    /** «Инфо по региону» из главного меню: регион, в котором стоит игрок.
-     *  Открывает info через openInfo(), чтобы подбирался шаблон по РОЛИ игрока
-     *  (владелец/участник/все остальные) и контекст заполнялся полностью. */
     private void openInfoCurrent(Player p, OpenMenu om) {
         ProtectedRegion r = plugin.wg().current(p);
         if (r == null) {
@@ -727,7 +643,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Разрешено ли действие при включённом guard: TPS >= min-tps и пинг <= max-ping. */
     private static boolean guardOk(Player p, Config.GuardOptions g) {
         if (Config.GuardOptions.tps() < g.minTps) {
             return false;
@@ -737,31 +652,21 @@ public class MenuManager implements Listener {
                 return false;
             }
         } catch (Throwable ignored) {
-            // старый API без getPing — проверку пинга пропускаем
         }
         return true;
     }
 
-    /** Перерендерить инвентарь меню (kind: чем заполняются динамические слоты). */
     private boolean render(Player player, Menu menu, Map<String, String> ctx, int page, String role, Kind kind) {
-        // Анти-автокликер (menu-update.debounce-after-click): перерисовка УЖЕ
-        // открытого меню (тот же шаблон + та же страница) после клика молча
-        // откладывается, пока не пройдёт update_interval тиков с последней
-        // реальной перерисовки. Навигация (другое меню/страница), открытие и
-        // меню с выключенным автообновлением перерисовываются сразу.
         OpenMenu cur = open.get(player.getUniqueId());
         if (cur != null && cur.menu == menu && cur.page == page && cur.role == role
                 && plugin.config().menuDebounce()) {
             int interval = menu.updateInterval();
             if (interval > 0 && cur.lastRenderAt > 0
                     && System.currentTimeMillis() - cur.lastRenderAt < interval * 50L) {
-                return true;                    // отложено: перерисует tick()
+                return true;                    // слишком частый перерендер: пропускаем этот тик
             }
         }
         enrichBaseContext(player, ctx);
-        // Рынок: подставлять название кнопки-вкладки («Мои объявления»/«Все объявления»)
-        // и заголовок меню {market-title} — чтобы по заголовку было видно,
-        // в какой вкладке игрок находится.
         if (kind == Kind.MARKET) {
             boolean mineView = truthy(ctx.get("_mine"));
             ctx.put("market-tab-name", mineView
@@ -773,9 +678,6 @@ public class MenuManager implements Listener {
             ctx.put("market-sort", marketSortLabel(ctx.getOrDefault("_sort", "default")));
             ctx.put("market-sort-list", sortPickList("market-sort", ctx.getOrDefault("_sort", "default")));
         }
-        // Главное меню: если открыто по сохранённому контексту без
-        // {my-region-lore} (например @back с пустой историей и т.п.) — считаем
-        // заново, чтобы в кнопке «Моя территория» не осталось сырого заполнителя.
         if (kind == Kind.MAIN && ctx.get("my-region-lore") == null) {
             ProtectedRegion here = plugin.wg().current(player);
             ctx.put("my-region-lore", here != null
@@ -814,7 +716,6 @@ public class MenuManager implements Listener {
                 dynItems = myRegionsItems(menu, player, ctx);
             }
             case FLAGS -> {
-                // Сортировка флагов: A-Z / А-Я / Z-A / Я-А (@flag-sort).
                 ctx.putIfAbsent("_flagsort", "en");
                 ctx.put("flag-sort", flagSortLabel(ctx.get("_flagsort")));
                 ctx.put("flag-sort-list", sortPickList("flag-sort", ctx.get("_flagsort")));
@@ -827,9 +728,6 @@ public class MenuManager implements Listener {
         applyBackTarget(player, ctx);
         Map<Integer, MenuItem> slotMap = new HashMap<>();
         Inventory inv = menu.build(plugin, player, ctx, safePage, maxPages, dynItems, slotMap);
-        // Кнопка «Вернуться в главное меню» в инфо-меню (слот 0). Вставляется
-        // кодом, чтобы не перезаписывать кастомизированные файлы info.yml:
-        // если в файле уже есть кнопка на слоте 0 — она остаётся как есть.
         if (kind == Kind.INFO && inv.getItem(0) == null) {
             MenuItem back = new MenuItem("ARROW", 1, 0,
                     plugin.lang().get("menu.info-back-name"),
@@ -838,9 +736,7 @@ public class MenuManager implements Listener {
             inv.setItem(0, back.build(plugin, player, ctx));
             slotMap.put(0, back);
         }
-        // «Мягкое» обновление: то же меню/страница/роль и тот же заголовок —
-        // обновляем предметы ПРЯМО в открытом окне (только изменившиеся слоты),
-        // БЕЗ повторного openInventory. Убирает мигание при автообновлении.
+        // Авто-заголовок берём из содержимого, чтобы не мигал при штатном обновлении (title авто-пагинации).
         String wantTitle = menu.titleString(plugin, player, ctx, safePage, maxPages);
         OpenMenu cur0 = open.get(player.getUniqueId());
         if (cur0 != null && cur0.menu == menu && cur0.kind == kind
@@ -871,8 +767,6 @@ public class MenuManager implements Listener {
         return true;
     }
 
-    /** Кнопка «Вернуться…» в верхнем левом углу: подставляем в контекст
-     *  {back-target} — название меню, в которое ведёт @back (из истории). */
     private void applyBackTarget(Player p, Map<String, String> ctx) {
         String label = "";
         Deque<NavState> stack = history.get(p.getUniqueId());
@@ -893,8 +787,6 @@ public class MenuManager implements Listener {
     }
 
     public void tick() {
-        // дофетч скинов для голов (SkullResolver): один запрос за раз, с паузой,
-        // работает и без открытых меню — кэш тёплый к моменту открытия
         plugin.skulls().poll();
         if (open.isEmpty()) {
             return;
@@ -905,7 +797,6 @@ public class MenuManager implements Listener {
             }
             int interval = om.menu.updateInterval();
             if (interval <= 0) {
-                continue;                    // автообновление выключено
             }
             om.ticks += 5;
             if (om.ticks >= interval) {
@@ -929,7 +820,7 @@ public class MenuManager implements Listener {
         pendingPeriod.clear();
     }
 
-    // ---------- события ----------
+    // ---------- обработка кликов ----------
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onClick(InventoryClickEvent e) {
@@ -941,8 +832,6 @@ public class MenuManager implements Listener {
             return;
         }
         e.setCancelled(true);
-        // Защита от «дюпа» кнопок при лагах: при включённом guard клик
-        // отменяется, если TPS ниже min-tps или пинг игрока выше max-ping.
         Config.GuardOptions guard = plugin.config().guard();
         if (guard.enabled && !guardOk(p, guard)) {
             plugin.lang().send(p, "guard.blocked");
@@ -956,16 +845,11 @@ public class MenuManager implements Listener {
         if (item == null) {
             return;
         }
-        // Молча сбрасываем таймер автообновления: после клика по кнопке меню
-        // не перерисуется раньше чем через update_interval тиков (анти-автокликер).
         om.ticks = 0;
         if (item.permission() != null && !item.permission().isEmpty()
                 && !p.hasPermission("qqregions.admin") && !p.hasPermission(item.permission())) {
             return;
         }
-// флаг-кнопка: клик требует право <prefix><флаг> или qqregions.flags.use.<флаг>/
-        // qqregions.flags.<флаг> (см. Menu.canSeeFlag) или группу-шаблон flag-groups
-        // (см. Menu.canUseFlag). Купленные флаги кликаются без права.
         Menu.DynamicFlags dyn = om.menu.dynamicFlags();
         String flagPermPrefix = dyn == null ? null : dyn.permissionPrefix;
         if (item.isDynamic() && item.flag() != null && !item.flag().isEmpty()
@@ -979,8 +863,6 @@ public class MenuManager implements Listener {
         if (cmds == null) {
             return;
         }
-        // Поиск игроков: клик по «голове» игрока — своя логика без псевдокоманд
-        // (ЛКМ — добавить в выбранную группу, ПКМ — убрать, Шифт+ЛКМ — сменить).
         if (om.kind == Kind.PLAYER_SEARCH) {
             String c0 = cmds.isEmpty() ? null : cmds.get(0);
             if (c0 != null && c0.startsWith("PLRS:")) {
@@ -988,8 +870,6 @@ public class MenuManager implements Listener {
                 return;
             }
         }
-        // Клик по кнопке, НЕ связанной с вводом, отменяет незавершённый
-        // ввод (поиск/ник/срок), чтобы случайный чат не глотался промптом.
         boolean inputCmd = false;
         for (String c : cmds) {
             String cl = c.toLowerCase(java.util.Locale.ROOT);
@@ -1009,17 +889,11 @@ public class MenuManager implements Listener {
             pendingPeriod.remove(cid);
         }
 
-        // Кнопка флага: ПКМ = сменить группу флага (без переключения значения),
-        // ЛКМ = сменить значение для текущей группы.
         if (item.isDynamic() && item.flag() != null && !item.flag().isEmpty()
                 && (e.isRightClick() || e.getClick() == org.bukkit.event.inventory.ClickType.SHIFT_RIGHT)) {
             cycleFlagGroup(p, om, item);
             return;
         }
-        // Меню рынка: динамические кнопки предложений — действие по типу клика:
-        // ЛКМ купить/арендовать (или телепорт для своего), ПКМ — отмена
-        // (через подтверждение во вкладке «Мои объявления»), Шифт+ЛКМ — срок
-        // объявления, Шифт+ПКМ — срок аренды (только для своих листингов).
         if (om.kind == Kind.MARKET) {
             String mbody = marketOfferCmd(item);
             if (mbody != null) {
@@ -1028,7 +902,6 @@ public class MenuManager implements Listener {
             }
         }
 
-        // динамическая кнопка флага: подставляем следующий статус
         if (item.isDynamic()) {
             cmds = new ArrayList<>(cmds);
             for (int i = 0; i < cmds.size(); i++) {
@@ -1179,9 +1052,6 @@ public class MenuManager implements Listener {
                 continue;
             }
             if (c.equalsIgnoreCase("@select")) {
-                // «Создать территорию»: меню закрывается, чтобы игрок сразу
-                // оказался в интерактивном режиме выбора (хотбар-кнопки
-                // сессии), а не под открытым инвентарём.
                 p.closeInventory();
                 startInteractiveSelect(p);
                 continue;
@@ -1207,9 +1077,6 @@ public class MenuManager implements Listener {
     }
 
     /**
-     * Текущее (сырое) значение флага для группы кнопки. Считается локально
-     * через API WG (без WGEFP/PAPI): значение хранится одно на флаг и видно
-     * только на кнопке текущей группы; для остальных групп — "".
      */
     private String currentValue(OpenMenu om, MenuItem item) {
         String id = item.flag();
@@ -1228,10 +1095,9 @@ public class MenuManager implements Listener {
         return v == null ? "" : v.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
-    /** Следующее значение в цикле states (или allow&lt;-&gt;deny для StateFlag).
-     *  Флаг «не установлен» (current "") трактуется как последнее состояние
-     *  цикла: если в states есть default-токен — как он сам (следующий клик
-     *  ставит allow), иначе как последнее состояние (следующий — первое). */
+    /**
+     * Возвращает следующее state-значение (циклически).
+     */
     private String nextState(MenuItem item, String current) {
         List<String> states = item.states();
         if (states == null || states.isEmpty()) {
@@ -1262,7 +1128,6 @@ public class MenuManager implements Listener {
         return states.get((idx + 1) % states.size());
     }
 
-    /** Токены «не установлено» (по умолчанию) в циклах значений флага. */
     private static boolean isUnsetState(String s) {
         if (s == null) {
             return false;
@@ -1272,23 +1137,16 @@ public class MenuManager implements Listener {
                 || t.equals("-")
                 || t.equalsIgnoreCase("unset")
                 || t.equalsIgnoreCase("none")
-                || t.equalsIgnoreCase("clear")
-                || t.equalsIgnoreCase("по-умолчанию");
+                || t.equalsIgnoreCase("clear");
     }
 
     @EventHandler
     public void onClose(InventoryCloseEvent e) {
         UUID id = e.getPlayer().getUniqueId();
         open.remove(id);
-        // Закрытие инвентаря случается и при открытии чата («введите ник») —
-        // тогда промпт должен ПЕРЕЖИТЬ закрытие. Но если игрок просто закрыл
-        // меню, ждём 30 сек и убираем промпт, чтобы не глотать следующий чат.
         if (pendingAdd.containsKey(id)) {
             plugin.getServer().getScheduler().runTaskLater(plugin, () -> pendingAdd.remove(id), 600L);
         }
-        // поисковый промпт живёт 30 сек после закрытия меню, потом перестаёт
-        // глотать чат (если игрок не ввёл запрос — просто отменяется),
-        // но при вводе до истечения срока меню откроется с результатом.
         if (pendingSearch.containsKey(id)) {
             plugin.getServer().getScheduler().runTaskLater(plugin, () -> pendingSearch.remove(id), 600L);
         }
@@ -1300,9 +1158,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Телепорт в регион на безопасную точку. Админы — всегда (минуя флаг).
-     *  Рядовые владельцы — только если на регионе куплен И включён (ALLOW)
-     *  флаг teleport-owners; иначе — отказ с настраиваемым сообщением. */
     private void teleportToRegion(Player p, Map<String, String> ctx, String role) {
         boolean admin = p.hasPermission("qqregions.admin");
         if (!admin && !"owner".equalsIgnoreCase(role)) {
@@ -1332,10 +1187,6 @@ public class MenuManager implements Listener {
         startDelayedTeleport(p, dest);
     }
 
-    /** Запускает (или выполняет сразу, если задержка выключена) телепорт игрока
-     *  в точку dest, с обратным отсчётом в actionbar и отменой по условиям
-     *  config.teleport-delay.cancel.* (см. события выше). Любой предыдущий
-     *  ожидающий телепорт этого игрока отменяется без сообщения. */
     private void startDelayedTeleport(Player p, org.bukkit.Location dest) {
         Config.TeleportDelayOptions opt = plugin.config().teleportDelay();
         cancelPendingTeleport(p, false);
@@ -1374,19 +1225,10 @@ public class MenuManager implements Listener {
         } catch (Throwable t) {
             plugin.lang().send(p, "menu.teleport-fail");
         } finally {
-            // Снимаем метку чуть позже — событие PlayerTeleportEvent для
-            // p.teleport(...) может обработаться в следующем тике.
             plugin.getServer().getScheduler().runTaskLater(plugin, () -> executingOwnTeleport.remove(id), 2L);
         }
     }
 
-    /** Безопасная точка приземления игрока в регионе: на твёрдом блоке,
-     *  НЕ в воздухе над пустотой, НЕ внутри блока и НЕ в лаве/воде.
-     *  Порядок поиска:
-     *   1. сухие колонны внутри региона, ближе к центру;
-     *   2. если вся территория — лава/вода/пустота, ближайшая безопасная
-     *      колонна МИРА вокруг центра (игрок встанет РЯДОМ, на берегу);
-     *   3. иначе — над верхней точкой региона (не в блоке). */
     private org.bukkit.Location safeLanding(org.bukkit.World w, ProtectedRegion r) {
         com.sk89q.worldedit.math.BlockVector3 min = r.getMinimumPoint();
         com.sk89q.worldedit.math.BlockVector3 max = r.getMaximumPoint();
@@ -1423,7 +1265,6 @@ public class MenuManager implements Listener {
         if (best != null) {
             return best;
         }
-        // лава/вода/пустота на всей территории: ищем берег/остров вокруг.
         for (int rad = 1; rad <= 64; rad++) {
             for (int x = cx - rad; x <= cx + rad; x++) {
                 for (int z = cz - rad; z <= cz + rad; z++) {
@@ -1440,9 +1281,6 @@ public class MenuManager implements Listener {
         return new org.bukkit.Location(w, cx + 0.5, Math.min(w.getMaxHeight() - 1, top + 2), cz + 0.5);
     }
 
-    /** Верх безопасного ПОДЛОЖНОГО блока колонны (y пола) в диапазоне
-     *  [bottom..top] или -1: пол твёрдый, над ним два блока воздуха
-     *  (нет лавы/воды и нет затопления головы). */
     private int safeColumnY(org.bukkit.World w, int x, int z, int bottom, int top) {
         for (int y = top; y >= bottom; y--) {
             org.bukkit.Material floor = w.getBlockAt(x, y, z).getType();
@@ -1462,8 +1300,6 @@ public class MenuManager implements Listener {
         return -1;
     }
 
-    /** Верх безопасной поверхности в колонне МИРА (для поиска «берега» рядом
-     *  с лавой/водой/пустотой) или -1. */
     private int safeWorldColumnY(org.bukkit.World w, int x, int z) {
         org.bukkit.block.Block hb = w.getHighestBlockAt(x, z);
         if (hb.getY() < w.getMinHeight()) {
@@ -1480,15 +1316,10 @@ public class MenuManager implements Listener {
         return hb.getY();
     }
 
-    /** true, если материал — жидкость (вода или лава). */
     private static boolean isLiquid(org.bukkit.Material m) {
         return m == org.bukkit.Material.WATER || m == org.bukkit.Material.LAVA;
     }
 
-    /** Установить флаг региона через API WG: @flag:<имя>:{значение}
-     *  (значение allow/deny/true/false или default — снять, как /rg flag -r).
-     *  group — группа кнопки (all/members/owners/nonmembers/nonowners),
-     *  ставится вместе со значением. */
     private void setFlag(Player p, OpenMenu om, String spec, String group) {
         String worldName = om.ctx.get("world");
         org.bukkit.World world = worldName == null ? null : org.bukkit.Bukkit.getWorld(worldName);
@@ -1537,15 +1368,11 @@ public class MenuManager implements Listener {
                 "label", plugin.replace().resolve("flag-values", value));
         OpenMenu live = open.get(p.getUniqueId());
         if (live != null) {
-            // сохраняем текущую страницу (не сбрасываем на первую)
             render(p, live.menu, live.ctx, live.page, live.role, live.kind);
         }
     }
 
     /**
-     * Ввод значения флага в чат (для строковых/наборных/числовых флагов:
-     * allowed-cmds, deny-message, spawn и т.п.). Игрок пишет значение в чат,
-     * его разбирает САМ WorldGuard (Flag.parseInput) — как в /rg flag.
      */
     private void startFlagInput(Player p, OpenMenu om, String flagId) {
         if (flagId == null || flagId.isEmpty()) {
@@ -1565,14 +1392,12 @@ public class MenuManager implements Listener {
                 "value", plugin.wg().flagValueText(region, flag));
     }
 
-    /** Значение флага, введённое игроком в чат. */
     private void applyFlagInput(UUID id, FlagPrompt pr, String text) {
         Player p = plugin.getServer().getPlayer(id);
         if (p == null || !p.isOnline()) {
             return;
         }
-        if (text == null || text.isEmpty()
-                || text.equalsIgnoreCase("cancel") || text.equalsIgnoreCase("отмена")) {
+        if (text == null || text.isEmpty()) {
             plugin.lang().send(p, "menu.flag-input-cancelled");
             reopenFlags(p, pr);
             return;
@@ -1598,7 +1423,6 @@ public class MenuManager implements Listener {
         reopenFlags(p, pr);
     }
 
-    /** Вернуть меню флагов после ввода значения. */
     private void reopenFlags(Player p, FlagPrompt pr) {
         OpenMenu live = open.get(p.getUniqueId());
         if (live != null) {
@@ -1608,9 +1432,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** ПКМ по кнопке флага: циклически переключает группу (region group) флага.
-     *  Значение флага сохраняется (переносится на новую группу), затем меню
-     *  перерисовывается с новой текущей группой. */
     private void cycleFlagGroup(Player p, OpenMenu om, MenuItem item) {
         String worldName = om.ctx.get("world");
         org.bukkit.World world = worldName == null ? null : org.bukkit.Bukkit.getWorld(worldName);
@@ -1642,8 +1463,6 @@ public class MenuManager implements Listener {
         }
         boolean ok = plugin.wg().setFlagGroup(world, region, flag, next);
         String label = plugin.replace().resolve("flag-groups", next);
-        // Как в menu.flag-set: {flag-name} — перевод названия флага, {flag} —
-        // сырой id. group-set — экшнбар (actionbar:N! в lang.yml).
         plugin.lang().send(p, ok ? "menu.group-set" : "menu.group-set-fail",
                 "flag", flag.getName(),
                 "flag-name", plugin.replace().flagName(flag.getName()),
@@ -1654,16 +1473,10 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Кнопки списка участников (dynamic-players): головы скинов по UUID.
-     *  Описание единое с меню «поиск игроков» (lang-ключи menu.ps-line-*):
-     *  имя — цвет ника по роли (&#ccbf8f владелец, &#7db389 участник), лор —
-     *  группа, клан (если JustTeams включён), баланс, территории и подсказка
-     *  удаления (только владельцу территории). Материал кнопки — из меню
-     *  (dynamic-players: material/owner-material/member-material, по умолчанию
-     *  PLAYER_HEAD — голова участника по UUID). Команду шаблона
-     *  @player-del:{player-id}:{role} задаёт владелец-шаблон, у остальных
-     *  ролей commands пустой — только просмотр.
-     *  Фильтр: ctx["_filter"] = all|owners|members. */
+    /**
+     * Элементы списка игроков региона (владельцы/участники).
+     * Фильтр: ctx["_filter"] = all|owners|members.
+     */
     private List<MenuItem> playerItems(Menu menu, Map<String, String> ctx) {
         List<MenuItem> out = new ArrayList<>();
         Menu.DynamicPlayers dp = menu.dynamicPlayers();
@@ -1730,9 +1543,6 @@ public class MenuManager implements Listener {
                     cmds.add(tpl.process(plugin, op, pc, c));
                 }
             }
-            // материал кнопки — из меню (dynamic-players: material / owner-material /
-            // member-material), с подстановкой {player-id}/{player} и PAPI;
-            // "PLAYER_HEAD" без id = голова ЭТОГО участника (ownerUuid).
             String mat = (part.owner()
                     ? (dp.ownerMaterial != null && !dp.ownerMaterial.isEmpty()
                             ? dp.ownerMaterial : dp.material)
@@ -1752,13 +1562,10 @@ public class MenuManager implements Listener {
         return out;
     }
 
-    /** Кнопки меню рынка: все живые предложения (PENDING/ACTIVE) на регионы.
-     *  ОДНА кнопка на предложение: название = регион, лор — выставивший
-     *  (кто получит монеты), тип объявления, цена, объём, координаты, время
-     *  объявления, срок аренды (только для аренды), автовозврат (только для
-     *  выставившего). Во вкладке «Мои объявления» (ctx["_mine"]) — только свои
-     *  листинги. Поиск (ctx["_marketsearch"]) — по названию, сортировка
-     *  (ctx["_sort"]) — name | price | default. */
+    /**
+     * Элементы списка объявлений маркета.
+     * Сортировка (ctx["_sort"]) - name | price | default.
+     */
     private List<MenuItem> marketItems(Menu menu, Player viewer, Map<String, String> ctx) {
         List<MenuItem> out = new ArrayList<>();
         MenuItem tpl = new MenuItem("STONE", 1, null, "", null, null, "");
@@ -1806,13 +1613,6 @@ public class MenuManager implements Listener {
             pc.put("market-lister", lister);
             pc.put("market-period", sale ? ""
                     : tf.format(o.periodMillis));
-            // Обратный отсчёт: сколько осталось до снятия объявления с рынка.
-            // Публичное объявление снимается в listUntil (срок объявления,
-            // market.rent.list-duration-minutes), приватное — в pendingUntil
-            // (market.offer-timeout-minutes). У идущей аренды показываем
-            // остаток СРОКА аренды (until). Раньше было «время объявления»
-            // ВВЕРХ от создания — оно росло и сбивало с толку, теперь
-            // остаток убывает к нулю.
             long deadline;
             if (o.isActiveRental()) {
                 deadline = o.until;
@@ -1885,8 +1685,9 @@ public class MenuManager implements Listener {
         return out;
     }
 
-    /** Псевдокоманда "@market:<...>:<id>" кнопки предложения (или null).
-     *  Статические кнопки (@market-search/@market-tab/@sort) без id не считаются. */
+    /**
+     * Извлекает действие @market:* из команд кнопки (для обработки клика).
+     */
     private String marketOfferCmd(MenuItem item) {
         if (item == null || item.commands() == null) {
             return null;
@@ -1905,10 +1706,6 @@ public class MenuManager implements Listener {
         return null;
     }
 
-    /** Действие по клику на кнопку предложения рынка:
-     *  ЛКМ — купить/арендовать (телепорт для своего во «Все»);
-     *  ПКМ — отмена с подтверждением (вкладка «Мои объявления»);
-     *  Шифт+ЛКМ — срок объявления; Шифт+ПКМ — срок аренды. */
     private void marketItemClick(Player p, OpenMenu om, MenuItem item, String mbody, InventoryClickEvent e) {
         int idx = mbody.lastIndexOf(':');
         if (idx < 0) {
@@ -1956,14 +1753,12 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Открыть рынок сразу во вкладке «Мои объявления» (кнопка в главном меню). */
     private void openMarketMine(Player p) {
         Map<String, String> ctx = new HashMap<>();
         ctx.put("_mine", "yes");
         open(p, "market", ctx, 0, null, true);
     }
 
-    /** Переключить вкладку рынка «Мои объявления / Все объявления». */
     private void toggleMarketTab(Player p, OpenMenu om) {
         boolean on = truthy(om.ctx.get("_mine"));
         om.ctx.put("_mine", on ? "" : "yes");
@@ -1973,7 +1768,6 @@ public class MenuManager implements Listener {
         render(p, om.menu, om.ctx, 0, om.role, om.kind);
     }
 
-    /** Отмена собственного объявления из меню подтверждения. */
     private void confirmCancel(Player p, String id) {
         dev.qqregions.market.Offer o = plugin.market().byId(id);
         if (o == null) {
@@ -1990,7 +1784,7 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Меню подтверждения отмены объявления. */
+    /** Подтверждение снятия объявления через меню подтверждения. */
     private void openConfirmCancel(Player p, dev.qqregions.market.Offer o) {
         Map<String, String> ctx = new HashMap<>();
         ctx.put("world", o.world);
@@ -2006,8 +1800,8 @@ public class MenuManager implements Listener {
         open(p, "marketconfirm", ctx, 0, null, true);
     }
 
-    /** Телепорт к региону объявления («посмотреть в живую»).
-     *  Отключён config.yml market.teleport-enabled: false. */
+    /** Телепортация к региону из меню маркета (если включено в конфиге).
+     *  Отключается через config.yml market.teleport-enabled: false. */
     private void teleportToOffer(Player p, dev.qqregions.market.Offer o) {
         if (!plugin.config().market().teleportEnabled) {
             plugin.lang().send(p, "menu.market-teleport-disabled");
@@ -2027,10 +1821,9 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Центр региона «X Y Z» (или "—", если регион недоступен). */
     private static String centerOf(ProtectedRegion r) {
         if (r == null) {
-            return "—";
+            return "-";
         }
         try {
             com.sk89q.worldedit.math.BlockVector3 min = r.getMinimumPoint();
@@ -2040,11 +1833,10 @@ public class MenuManager implements Listener {
             int z = (min.getZ() + max.getZ()) / 2;
             return x + " " + y + " " + z;
         } catch (Throwable t) {
-            return "—";
+            return "-";
         }
     }
 
-    /** Обработчик @market:<action>:<id> из кнопок меню рынка. */
     private void marketAction(Player p, String spec) {
         String[] parts = spec.split(":", 2);
         if (parts.length < 2) {
@@ -2065,7 +1857,6 @@ public class MenuManager implements Listener {
                 if (o.isPublicListing() && w != null && r != null) {
                     res = plugin.market().buy(p, w, r);
                 } else {
-                    // приватное предложение: принимаем напрямую (адресат — кликер)
                     res = plugin.market().accept(o, p);
                 }
                 if ("ok".equals(res)) {
@@ -2148,7 +1939,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Ввод срока объявления аренды (минуты) через чат. */
     private void startDurPrompt(Player p, dev.qqregions.market.Offer o) {
         if (!plugin.market().ownsOffer(o, p.getUniqueId())) {
             plugin.lang().send(p, "menu.offer-action-fail",
@@ -2156,8 +1946,6 @@ public class MenuManager implements Listener {
             return;
         }
         pendingDur.put(p.getUniqueId(), o);
-        // закрываем меню, чтобы игрок видел чат и ввёл срок; после ответа
-        // меню снова откроется само (onDurResult)
         p.closeInventory();
         plugin.lang().sendMsg(p, "menu.dialog-dur-chat");
     }
@@ -2173,7 +1961,6 @@ public class MenuManager implements Listener {
             try {
                 minutes = Long.parseLong(v);
             } catch (NumberFormatException ignored) {
-                // нет — ниже сообщение
             }
             if (minutes <= 0) {
                 plugin.lang().send(p, "market.bad-duration");
@@ -2182,7 +1969,6 @@ public class MenuManager implements Listener {
             String res = plugin.market().setListDuration(o, p, minutes);
             if ("ok".equals(res)) {
                 plugin.lang().send(p, "market.listdur-set", "region", o.region, "minutes", plugin.lang().shortTime(minutes));
-                // меню закрылось для ввода в чат — открываем снова с результатом
                 openMarketMine(p);
             } else {
                 plugin.lang().send(p, "menu.offer-action-fail",
@@ -2191,7 +1977,6 @@ public class MenuManager implements Listener {
         });
     }
 
-    /** Ввод срока АРЕНДЫ (период арендатора, 1m..1y) через чат. */
     private void startPeriodPrompt(Player p, dev.qqregions.market.Offer o) {
         if (!plugin.market().ownsOffer(o, p.getUniqueId())) {
             plugin.lang().send(p, "menu.own-only");
@@ -2202,7 +1987,6 @@ public class MenuManager implements Listener {
             return;
         }
         pendingPeriod.put(p.getUniqueId(), o);
-        // закрываем меню для ввода в чат; после ответа открываем снова
         p.closeInventory();
         plugin.lang().sendMsg(p, "menu.market-period-chat");
     }
@@ -2234,7 +2018,6 @@ public class MenuManager implements Listener {
             if ("ok".equals(res)) {
                 plugin.lang().send(p, "market.period-set", "region", o.region,
                         "time", new dev.qqregions.util.TimeFmt(plugin).format(o.periodMillis));
-                // меню закрылось для ввода в чат — открываем снова с результатом
                 openMarketMine(p);
             } else {
                 plugin.lang().send(p, "menu.offer-action-fail",
@@ -2243,8 +2026,6 @@ public class MenuManager implements Listener {
         });
     }
 
-    /** Разбор срока: число = минуты, либо комбинации вида 1y/1mo/1w/1d/1h/1m
-     *  (например "6mo 1d 15h 10m"). @return минуты или -1. */
     private static long parseRentMinutes(String raw) {
         String v = raw == null ? "" : raw.trim().toLowerCase(java.util.Locale.ROOT);
         if (v.isEmpty()) {
@@ -2287,7 +2068,6 @@ public class MenuManager implements Listener {
         return total;
     }
 
-    /** Закрыть живое состояние меню (инвентарь уже закрылся из-за чата). */
     private void closeOpen(Player p) {
         OpenMenu cur = open.remove(p.getUniqueId());
         if (cur != null) {
@@ -2298,19 +2078,17 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Код причины из MarketManager -> готовый текст из lang.yml (market.*). */
+    /** Перевод кода ошибки MarketManager -> текст из lang.yml (market.*). */
     private String marketReason(String code) {
         String s = plugin.lang().get("market." + code).trim();
         return s.isEmpty() ? code : s;
     }
 
-    /** Флаг в контексте меню: "yes"/"true"/"1" считается включённым. */
     private static boolean truthy(String s) {
         return s != null
                 && (s.equalsIgnoreCase("yes") || s.equalsIgnoreCase("true") || "1".equals(s));
     }
 
-    /** Обработчик @raid:<action> из кнопок меню (запуск рейда). */
     private void raidAction(Player p, String spec, Map<String, String> ctx) {
         String action = spec.trim().toLowerCase(java.util.Locale.ROOT);
         if (!"start".equals(action)) {
@@ -2329,7 +2107,6 @@ public class MenuManager implements Listener {
             res = plugin.raid().start(p);
         }
         if (res != null) {
-            // res — уже готовый перевод (RaidManager fmt из lang), только показать.
             plugin.lang().sendRaw(p, res);
         } else {
             plugin.lang().send(p, "raid.ok",
@@ -2337,7 +2114,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Кнопка @highlight: показать подсветку границ текущего региона. */
     private void highlightRegion(Player p, Map<String, String> ctx) {
         org.bukkit.World w = worldFrom(ctx);
         ProtectedRegion r = w == null ? null : plugin.wg().byName(w, ctx.get("region"));
@@ -2346,18 +2122,12 @@ public class MenuManager implements Listener {
             return;
         }
         plugin.highlight().show(p, w, r, plugin.highlight().typeForManual(p));
-        // Ручная подсветка также показывается на карте Diorama этому игроку —
-        // без проверки группы флага territory-visible, но цветом его роли.
         plugin.diorama().showRegion(p, w, r, plugin.config().highlight().showMillis);
     }
 
-    // ---------- поиск игроков и выбор территории ----------
-
-    /** Меню поиска игроков (playersearch.yml): все игроки сервера
-     *  (онлайн + оффлайн), головы как кнопки. Клик по кнопке — меню
-     *  управления игроком (playerconfirm.yml): добавить участника/владельца
-     *  или удалить из региона. Открывается ТОЛЬКО через меню и только
-     *  владельцу/админу. */
+    /**
+     * Выполняет действие рейда из меню и обновляет/закрывает GUI при необходимости.
+     */
     public boolean openPlayerSearch(Player p) {
         ProtectedRegion cur = plugin.wg().current(p);
         if (cur == null) {
@@ -2379,12 +2149,8 @@ public class MenuManager implements Listener {
         return open(p, "playersearch", ctx, 0, "owner");
     }
 
-    /** Кнопки поиска игроков: сортировка по _pdsort (az|za|balance|regions±|dist±).
-     *  В список входит и сам просматривающий: админ/владелец должен находить
-     *  себя по нику (раньше строка себя скрывалась и поиск отвечал «не найден»).
-     *  Материал кнопки — PLAYER_HEAD (голова со скином игрока по UUID). На
-     *  каждой голове: роль в территории, клан (если JustTeams включён), баланс,
-     *  количество территорий (владелец/участник) и подсказка управления. */
+    /**
+     */
     private List<MenuItem> playerSearchItems(Menu menu, Player viewer, Map<String, String> ctx) {
         List<MenuItem> out = new ArrayList<>();
         String worldName = ctx.get("world");
@@ -2441,7 +2207,6 @@ public class MenuManager implements Listener {
                     .thenComparing(r -> r.name(), String.CASE_INSENSITIVE_ORDER));
         }
         MenuItem tpl = new MenuItem("STONE", 1, null, "", null, null, "");
-        // поиск по нику (ctx["_playersearch"]): regex как у поиска регионов
         String playerQuery = ctx.get("_playersearch");
         Pattern ppat = (playerQuery == null || playerQuery.trim().isEmpty())
                 ? null : Menu.searchPattern(playerQuery.trim());
@@ -2484,7 +2249,6 @@ public class MenuManager implements Listener {
         return out;
     }
 
-    /** Строка игрока для поиска: оффлайн позиции подгружаются с диском. */
     private PlayerRow rowOf(Player viewer, org.bukkit.OfflinePlayer op) {
         UUID uuid = op.getUniqueId();
         String name = op.getName() == null ? "" : op.getName();
@@ -2511,8 +2275,6 @@ public class MenuManager implements Listener {
                 playerBalance(uuid), playerMaxRegions(uuid));
     }
 
-    /** Клик по кнопке игрока в меню поиска: открывает меню управления
-     *  (playerconfirm.yml) — добавить участника/владельца или удалить. */
     private void playerSearchClick(Player p, OpenMenu om, String spec, InventoryClickEvent e) {
         if (!p.hasPermission("qqregions.admin") && !"owner".equalsIgnoreCase(om.role)) {
             plugin.lang().send(p, "menu.participants-owner-only");
@@ -2539,7 +2301,6 @@ public class MenuManager implements Listener {
                 curOwner ? "owner" : "member");
     }
 
-    /** Число владельцев региона (для защиты «последнего владельца»). */
     private static int ownerCount(ProtectedRegion region) {
         try {
             return region.getOwners().size();
@@ -2548,14 +2309,11 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Лейбл текущей сортировки поиска игроков для сообщения/кнопки. */
     private String psSortLabel(String sort) {
         String label = plugin.lang().get("menu.ps-sort-" + sort);
         return label == null || label.isEmpty() ? sort : label;
     }
 
-    /** Цикл сортировки поиска игроков (@ps-sort): A-Z→Z-A→баланс→
-     *  регионы ±→дистанция ±. Сообщение — в экшнбар (actionbar:N! в lang). */
     private void cyclePsSort(Player p, OpenMenu om) {
         String cur = om.ctx.getOrDefault("_pdsort", "az");
         int idx = PLAYER_SORT.indexOf(cur);
@@ -2565,8 +2323,6 @@ public class MenuManager implements Listener {
         render(p, om.menu, om.ctx, om.page, om.role, om.kind);
     }
 
-    /** Меню выбора территории (regionpicker.yml): все регионы всех миров,
-     *  фильтр-сортировка ctx _rpsort (near|far|az|za|members±|area±). */
     public boolean openRegionPicker(Player p) {
         Map<String, String> ctx = new HashMap<>();
         ctx.put("world", p.getWorld().getName());
@@ -2577,8 +2333,6 @@ public class MenuManager implements Listener {
         return open(p, "regionpicker", ctx, 0, "other");
     }
 
-    /** «Моя территория» из главного меню: стоим в регионе — сразу info,
-     *  иначе — меню выбора территории. */
     private void openInfoOrPick(Player p, OpenMenu om) {
         ProtectedRegion here = plugin.wg().current(p);
         if (here != null) {
@@ -2595,9 +2349,6 @@ public class MenuManager implements Listener {
         openRegionPicker(p);
     }
 
-    /** Кнопка «Создать территорию» (@select): включить интерактивный выбор,
-     *  как /region select без аргументов (права qqregions.select не нужны в
-     *  меню — кнопка уже под qqregions.use, но проверяем на всякий случай). */
     private void startInteractiveSelect(Player p) {
         if (!p.hasPermission("qqregions.admin") && !p.hasPermission("qqregions.select")) {
             plugin.lang().send(p, "general.no-permission");
@@ -2610,8 +2361,6 @@ public class MenuManager implements Listener {
         plugin.lang().send(p, "select.interactive-off");
     }
 
-    /** Кнопки меню выбора территории: регион/мир/тип/люди/расстояние,
-     *  сортировка по _rpsort, клик = информация о регионе. */
     private List<MenuItem> regionPickerItems(Menu menu, Player viewer, Map<String, String> ctx) {
         List<MenuItem> out = new ArrayList<>();
         boolean ue = "usereditor".equalsIgnoreCase(ctx.get("_ue-mode"));
@@ -2669,7 +2418,6 @@ public class MenuManager implements Listener {
         return out;
     }
 
-    /** Расстояние игрока до центра региона (в блоках) или -1. */
     private static double regionDist(Player viewer, org.bukkit.World w, ProtectedRegion r) {
         try {
             com.sk89q.worldedit.math.BlockVector3 min = r.getMinimumPoint();
@@ -2687,14 +2435,11 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Лейбл текущей сортировки выбора территории для кнопки-переключателя. */
     private String rpSortLabel(String sort) {
         String label = plugin.lang().get("menu.rp-sort-" + sort);
         return label == null || label.isEmpty() ? sort : label;
     }
 
-    /** Цикл сортировки выбора территории: близко→далеко→A-Z→Z-A→люди±→
-     *  площадь±. Сообщение — в экшнбар (actionbar:N! в lang). */
     private void cycleRegionSort(Player p, OpenMenu om) {
         String cur = om.ctx.getOrDefault("_rpsort", "near");
         int idx = REGION_SORT.indexOf(cur);
@@ -2704,10 +2449,6 @@ public class MenuManager implements Listener {
         render(p, om.menu, om.ctx, om.page, om.role, om.kind);
     }
 
-    /** Меню «Территория» (/region list и кнопка в главном меню): все регионы
-     *  ТЕКУЩЕГО мира игрока (кроме banned/__global__), роль-фильтр ctx _mrrole
-     *  (all|owned|membered), сортировка ctx _mrsort (near|far|az|za|largest).
-     *  Регион, в котором стоит игрок, всегда первым. */
     public boolean openMyRegions(Player p) {
         Map<String, String> ctx = new HashMap<>();
         ctx.put("world", p.getWorld().getName());
@@ -2719,8 +2460,6 @@ public class MenuManager implements Listener {
         return open(p, "myregions", ctx, 0, "other");
     }
 
-    /** Запуск редактора участников для указанного игрока: если регион не указан —
-     *  выбор региона (только свои владения, либо все для админа). */
     public void startUserEditor(Player viewer, String targetName) {
         if (viewer == null || targetName == null || targetName.trim().isEmpty()) {
             return;
@@ -2728,8 +2467,6 @@ public class MenuManager implements Listener {
         String nick = targetName.trim();
         org.bukkit.OfflinePlayer off = org.bukkit.Bukkit.getOfflinePlayer(nick);
         java.util.UUID uuid = off.getUniqueId();
-        // Если в регионе стоит игрок — попробовать использовать текущий регион
-        // при условии, что можно управлять им
         com.sk89q.worldguard.protection.regions.ProtectedRegion cur = plugin.wg().current(viewer);
         if (cur != null) {
             boolean can = viewer.hasPermission("qqregions.admin") || plugin.wg().isOwner(cur, viewer.getUniqueId());
@@ -2739,7 +2476,6 @@ public class MenuManager implements Listener {
                 return;
             }
         }
-        // Выбор региона
         Map<String, String> ctx = new HashMap<>();
         ctx.put("world", viewer.getWorld().getName());
         ctx.put("region", "");
@@ -2755,7 +2491,6 @@ public class MenuManager implements Listener {
         open(viewer, "regionpicker", ctx, 0, "other");
     }
 
-    /** Запуск редактора участников с указанием региона сразу. */
     public void startUserEditor(Player viewer, String targetName, org.bukkit.World world,
                                 com.sk89q.worldguard.protection.regions.ProtectedRegion region) {
         if (viewer == null || targetName == null || targetName.trim().isEmpty() || world == null || region == null) {
@@ -2776,20 +2511,16 @@ public class MenuManager implements Listener {
         openPlayerConfirm(viewer, world, region, off.getUniqueId(), n, "add", "member");
     }
 
-    /** Лейбл текущей сортировки меню «Территория» для кнопки-переключателя. */
     private String mrSortLabel(String sort) {
         String label = plugin.lang().get("menu.mr-sort-" + sort);
         return label == null || label.isEmpty() ? sort : label;
     }
 
-    /** Лейбл текущего роль-фильтра меню «Территория». */
     private String mrRoleLabel(String role) {
         String label = plugin.lang().get("menu.mr-role-" + role);
         return label == null || label.isEmpty() ? role : label;
     }
 
-    /** Цикл сортировки «Территория»: ближайшие→дальние→A-Z→Z-A→самые большие.
-     *  Сообщение — в экшнбар (actionbar:N! в lang). */
     private void cycleMyRegionsSort(Player p, OpenMenu om) {
         String cur = om.ctx.getOrDefault("_mrsort", "near");
         int idx = MR_SORT.indexOf(cur);
@@ -2799,7 +2530,6 @@ public class MenuManager implements Listener {
         render(p, om.menu, om.ctx, om.page, om.role, om.kind);
     }
 
-    /** Цикл роль-фильтра «Территория»: все→владения→участие. */
     private void cycleMyRegionsRole(Player p, OpenMenu om) {
         String cur = om.ctx.getOrDefault("_mrrole", "all");
         int idx = MR_ROLE.indexOf(cur);
@@ -2809,10 +2539,9 @@ public class MenuManager implements Listener {
         render(p, om.menu, om.ctx, om.page, om.role, om.kind);
     }
 
-    /** Кнопки меню «Территория»: по кнопке на регион ТЕКУЩЕГО мира игрока
-     *  (кроме banned/__global__). Цвет по роли: region-list.owner-color для
-     *  владений, member-color для участий, other-color для прочих. Регион, в
-     *  котором стоит игрок, — всегда первым. Клик = инфо-меню (@rinfo:мир:регион). */
+    /**
+     * Переход из кнопки региона: если игрок на прыжке — открыть raid-меню с кулдауном, иначе info.
+     */
     private List<MenuItem> myRegionsItems(Menu menu, Player viewer, Map<String, String> ctx) {
         String roleFilter = ctx.getOrDefault("_mrrole", "all");
         String sort = ctx.getOrDefault("_mrsort", "near");
@@ -2827,7 +2556,6 @@ public class MenuManager implements Listener {
             if (excludeFromSearch(name)) {
                 continue;
             }
-            // Фильтр поиска по названию (лат., цифры, символы; кириллица — по конфигу)
             if (filter != null && !filter.isEmpty() && !regionNameMatches(name, filter)) {
                 continue;
             }
@@ -2844,12 +2572,10 @@ public class MenuManager implements Listener {
         }
         java.util.Comparator<MyReg> cmp = mrRegionCompare(sort);
         if (roleFilter.equals("all")) {
-            // «Все»: владения → участия → прочие, внутри — выбранная сортировка.
             cmp = java.util.Comparator.comparingInt((MyReg m) -> mrRoleGroup(m.role))
                     .thenComparing(cmp);
         }
         list.sort(cmp);
-        // Текущий регион — всегда первым (если он есть в списке и не banned).
         if (hereId != null) {
             for (int i = 0; i < list.size(); i++) {
                 if (list.get(i).row.name.equalsIgnoreCase(hereId)) {
@@ -2893,8 +2619,6 @@ public class MenuManager implements Listener {
             pc.put("mr-role", plugin.lang().get(roleKey.equals("other")
                     ? "menu.role-none" : "menu.role-" + roleKey));
 
-            // Шаблон кнопки: владения — dynamic-regions.owner, участия — .member,
-            // прочие — .default (fallback); иначе хардкод.
             Menu.RegionTemplate tpl = null;
             if (dr != null) {
                 tpl = switch (roleKey) {
@@ -2932,16 +2656,12 @@ public class MenuManager implements Listener {
         return out;
     }
 
-    /** Порядковый блок роли для группировки «Все»: владения→участие→прочие. */
     private static int mrRoleGroup(dev.qqregions.wg.Wg.RegionRole role) {
         return role == dev.qqregions.wg.Wg.RegionRole.OWNER ? 0
                 : role == dev.qqregions.wg.Wg.RegionRole.MEMBER ? 1 : 2;
     }
 
     /**
-     * Компаратор сортировки регионов меню «Территория» по режиму.
-     * az/za — латиница, ru — русский алфавит (Collator), sym — сначала
-     * имена, начинающиеся с цифры/символа, потом латиница, потом кириллица.
      */
     private static java.util.Comparator<MyReg> mrRegionCompare(String sort) {
         return switch (sort) {
@@ -2964,13 +2684,10 @@ public class MenuManager implements Listener {
         };
     }
 
-    /** Русский коллатор для сортировки по А-Я. */
     private static final java.text.Collator MR_RU_COLLATOR =
             java.text.Collator.getInstance(java.util.Locale.forLanguageTag("ru"));
 
     /**
-     * Группа первого символа имени: 0 — цифра/символ, 1 — латиница,
-     * 2 — кириллица. Нужна для сортировки «символы/цифры первыми».
      */
     private static int mrNameGroup(String name) {
         if (name == null || name.isEmpty()) {
@@ -2981,7 +2698,6 @@ public class MenuManager implements Listener {
             return 0;
         }
         if (c < 128) {
-            return 1;                       // латиница и прочие ASCII-символы
         }
         Character.UnicodeBlock blk = Character.UnicodeBlock.of(c);
         if (blk != null && blk == Character.UnicodeBlock.CYRILLIC) {
@@ -2991,9 +2707,6 @@ public class MenuManager implements Listener {
     }
 
     /**
-     * Фильтр поиска по названию территории (ctx["_regionfilter"]).
-     * Ищет по латинице, цифрам и символам (_ - и т.п.); кириллица — только
-     * если это разрешено в config (search.cyrillic).
      */
     private boolean regionNameMatches(String name, String query) {
         if (query == null || query.isEmpty()) {
@@ -3006,7 +2719,6 @@ public class MenuManager implements Listener {
         return pat.matcher(name == null ? "" : name).find();
     }
 
-    /** Есть ли кириллица в строке. */
     private static boolean hasCyrillic(String s) {
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
@@ -3017,7 +2729,6 @@ public class MenuManager implements Listener {
         return false;
     }
 
-    /** Обработать список строк-шаблонов (подстановки {..} + PAPI). */
     private List<String> processList(MenuItem proc, Player viewer, Map<String, String> pc,
                                      List<String> in) {
         List<String> out = new ArrayList<>(in.size());
@@ -3027,7 +2738,6 @@ public class MenuManager implements Listener {
         return out;
     }
 
-    /** Лор кнопки региона по умолчанию (без dynamic-regions): строки из lang. */
     private List<String> defaultRegionLore(MenuItem proc, Player viewer, Map<String, String> pc) {
         List<String> lore = new ArrayList<>();
         lore.add(proc.process(plugin, viewer, pc, plugin.lang().get("menu.rp-world-line")));
@@ -3040,8 +2750,6 @@ public class MenuManager implements Listener {
         return lore;
     }
 
-    /** Цветной список режимов сортировки для кнопки-фильтра: текущий — &a,
-     *  остальные — &7, по одному на строку. Ключи lang: menu.<prefix>-<режим>. */
     private String sortPickList(String prefix, String current) {
         List<String> order;
         if (prefix.startsWith("market")) {
@@ -3067,7 +2775,6 @@ public class MenuManager implements Listener {
         return sb.length() == 0 ? "" : sb.substring(0, sb.length() - 1);
     }
 
-    /** Кнопка удаления территории с подтверждением: @region-delete. */
     private void confirmDeleteRegion(Player p, OpenMenu om) {
         if (!p.hasPermission("qqregions.admin") && !"owner".equalsIgnoreCase(om.role)) {
             plugin.lang().send(p, "delete.not-owner");
@@ -3093,9 +2800,6 @@ public class MenuManager implements Listener {
         closeOpen(p);
     }
 
-    /** Контекст рейд-кнопки в инфо-меню: данные клана игрока (JustTeams).
-     *  Заполняет {raid-clan} {raid-balance} {raid-online} {raid-total}
-     *  {raid-in-region} {raid-needed}. Без хука/клана — "—" (menu.raid-empty). */
     private void fillRaidCtx(Player p, ProtectedRegion region, Map<String, String> ctx) {
         String empty = plugin.lang().get("menu.raid-empty");
         ctx.put("raid-clan", empty);
@@ -3147,15 +2851,12 @@ public class MenuManager implements Listener {
         ctx.put("raid-in-region", String.valueOf(inside));
     }
 
-    /** Строка выбора территории в меню выбора. */
     private record RegionRow(String world, String name, int people, double dist, long area) {
     }
 
-    /** Регион игрока в меню «Территория»: строка + роль игрока в нём. */
     private record MyReg(RegionRow row, dev.qqregions.wg.Wg.RegionRole role) {
     }
 
-    /** Строка игрока для меню поиска игроков. */
     private record PlayerRow(UUID uuid, String name, boolean online, double dist,
                              double balance, int ownerRegions, int memberRegions,
                              String balanceLabel, String maxLabel) {
@@ -3165,9 +2866,7 @@ public class MenuManager implements Listener {
         }
     }
 
-    // ---------- магазин флагов и расширений ----------
 
-    /** Меню магазина флагов (flagshop.yml). */
     public boolean openFlagShop(Player p) {
         Map<String, String> ctx = new HashMap<>();
         ctx.put("world", p.getWorld().getName());
@@ -3177,7 +2876,6 @@ public class MenuManager implements Listener {
         return open(p, "flagshop", ctx, 0, null, true);
     }
 
-    /** Меню расширений площади/регионов (blocks.yml). */
     public boolean openBlockShop(Player p) {
         Map<String, String> ctx = new HashMap<>();
         ctx.put("world", p.getWorld().getName());
@@ -3187,7 +2885,6 @@ public class MenuManager implements Listener {
         return open(p, "blocks", ctx, 0, null, true);
     }
 
-    /** Меню справки (help.yml). */
     public boolean openHelp(Player p) {
         Map<String, String> ctx = new HashMap<>();
         ctx.put("world", p.getWorld().getName());
@@ -3197,7 +2894,6 @@ public class MenuManager implements Listener {
         return open(p, "help", ctx, 0, null, true);
     }
 
-    /** «Мои флаги»: список купленных в магазине флагов. */
     public boolean openMyFlags(Player p) {
         if (plugin.shop().ownedFlags(p.getUniqueId()).isEmpty()) {
             plugin.lang().send(p, "shop.none-owned");
@@ -3211,7 +2907,6 @@ public class MenuManager implements Listener {
         return open(p, "myflags", ctx, 0, null, true);
     }
 
-    /** Кнопки магазина флагов: не купленные, не whitelist, не shop-ignore. */
     private List<MenuItem> flagShopItems(Menu menu, Player player, Map<String, String> ctx) {
         List<MenuItem> out = new ArrayList<>();
         MenuItem tpl = new MenuItem("STONE", 1, null, "", null, null, "");
@@ -3227,9 +2922,6 @@ public class MenuManager implements Listener {
             }
             boolean isOwned = owned.contains(key);
             if (isOwned) {
-                // Купленный флаг: по флагу «показывать купленные красным
-                // стеклом» (shop.yml flags.bought-display: RED_GLASS) ставим
-                // неактивную кнопку; иначе флаг просто не показываем.
                 if (plugin.shop().flagsBoughtRedGlass()) {
                     String flagName = plugin.replace().flagName(id);
                     Map<String, String> pc = new HashMap<>(ctx);
@@ -3243,11 +2935,6 @@ public class MenuManager implements Listener {
                 }
                 continue;
             }
-            // Гейт магазина: флаг показывается только с правом на него —
-            // qqregions.flags.use.<флаг> или группа-шаблон flag-groups
-            // (см. Menu.canUseFlag; даётся группам через LuckPerms или игроку
-            // по отдельности). Принимаются и legacy qqregions.flags.<флаг>.
-            // Админ/оп видят всё. Купленные флаги обработаны выше.
             if (!Menu.canUseFlag(plugin, player, "qqregions.flags.use.", id)) {
                 continue;
             }
@@ -3286,10 +2973,6 @@ public class MenuManager implements Listener {
         return out;
     }
 
-    /** Кнопки магазина расширений: пакеты площади, пакеты «+регион» и
-     *  пользовательские товары (custom-items), отсортированные по priority.
-     *  Исчерпавшие лимит (max-purchases) при bought-display: HIDE исчезают
-     *  (остальные сдвигаются вперёд), при RED_GLASS остаются красным стеклом. */
     private List<MenuItem> blockShopItems(Menu menu, Player player, Map<String, String> ctx) {
         List<MenuItem> out = new ArrayList<>();
         MenuItem tpl = new MenuItem("STONE", 1, null, "", null, null, "");
@@ -3302,9 +2985,6 @@ public class MenuManager implements Listener {
         for (dev.qqregions.shop.ShopManager.ShopProduct p : plugin.shop().allProducts()) {
             int count = plugin.shop().purchasedCount(uuid, p.kind(), p.id());
             boolean bought = count > 0;
-            // «Уже есть» (already-if / старые conditions) показываем как купленное
-            // ещё до нажатия: игрок с лимитом 500k не должен видеть активной
-            // кнопку 150k. Покупка всё равно повторно проверится в buyProduct().
             boolean already = plugin.shop().alreadyOwned(player, p);
             boolean depleted = already || (bought && p.maxPurchases() > 0 && count >= p.maxPurchases());
             if (depleted) {
@@ -3318,8 +2998,6 @@ public class MenuManager implements Listener {
                 }
                 continue;
             }
-            // Товар без цены (нет price: в shop.yml или 0) НЕ продаётся:
-            // не выводим кнопку (иначе клик даст shop.not-found).
             if (p.price() <= 0) {
                 continue;
             }
@@ -3356,7 +3034,6 @@ public class MenuManager implements Listener {
         return out;
     }
 
-    /** Контекст кнопки товара: {pack-name} {pack-amount} {name} {price} {price-symbol}. */
     private Map<String, String> bakePackCtx(Map<String, String> ctx,
                                             dev.qqregions.shop.ShopManager.ShopProduct p) {
         Map<String, String> pc = new HashMap<>(ctx);
@@ -3368,7 +3045,6 @@ public class MenuManager implements Listener {
         return pc;
     }
 
-    /** Обработчик @shop-buy:<flag|area|region|custom>:<id>. */
     private void shopBuy(Player p, String spec) {
         String[] parts = spec.split(":", 2);
         if (parts.length < 2) {
@@ -3378,9 +3054,6 @@ public class MenuManager implements Listener {
         String id = parts[1].trim();
         String res;
         if ("flag".equals(kind)) {
-            // Страховка: покупать флаг можно только с правом qqregions.flags.use.<флаг>
-            // или группы-шаблона flag-groups (см. Menu.canUseFlag), либо владея
-            // им (тогда ответит "already").
             if (!Menu.canUseFlag(plugin, p, "qqregions.flags.use.", id)
                     && !plugin.shop().ownedFlags(p.getUniqueId())
                     .contains(id.toLowerCase(java.util.Locale.ROOT))) {
@@ -3436,9 +3109,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Команды товара после покупки: при заданных conditions (AND) выполняются
-     *  allow-cmds, иначе deny-cmds; без условий — commands (или allow-cmds).
-     *  {player} подставляется ником игрока, все действия — через Actions. */
     private void runProductActions(Player p, dev.qqregions.shop.ShopManager.ShopProduct prod) {
         List<String> toRun;
         if (prod.conditions() != null && !prod.conditions().isEmpty()) {
@@ -3458,8 +3128,9 @@ public class MenuManager implements Listener {
         runProductCommands(p, toRun);
     }
 
-    /** Выполнить список команд товара (commands/allow-cmds/deny-cmds/already-cmds)
-     *  с подстановкой {player}. */
+    /**
+     * Run product commands with {player} placeholder.
+     */
     private void runProductCommands(Player p, List<String> cmds) {
         if (cmds == null) {
             return;
@@ -3475,9 +3146,9 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Кнопка входа на псевдокоманды меню игроков.
-     *  Вместо мгновенного удаления открывает меню подтверждения
-     *  (playerconfirm.yml) с инфо-кнопкой об игроке. */
+    /**
+     * Remove owner/member from region (with confirm flow).
+     */
     private void removeParticipant(Player p, OpenMenu om, String spec) {
         if (!p.hasPermission("qqregions.admin") && !"owner".equalsIgnoreCase(om.role)) {
             plugin.lang().send(p, "menu.participants-owner-only");
@@ -3503,10 +3174,6 @@ public class MenuManager implements Listener {
         openPlayerConfirm(p, world, region, uuid, nick, "remove", curOwner ? "owner" : "member");
     }
 
-    /** Открыть меню подтверждения добавления/удаления игрока (playerconfirm.yml):
-     *  «Добавить участника/владельца» (@pc-add) и «Удалить» (@pc-remove).
-     *  op — "add"|"remove"; role — текущая роль игрока в территории (для
-     *  шаблона и legacy-контекста). */
     private void openPlayerConfirm(Player p, org.bukkit.World world, ProtectedRegion region,
                                    UUID uuid, String nick, String op, String role) {
         if (!p.hasPermission("qqregions.admin") && !plugin.wg().isOwner(region, p.getUniqueId())) {
@@ -3538,11 +3205,9 @@ public class MenuManager implements Listener {
         open(p, "playerconfirm", ctx, 0, "owner");
     }
 
-    /** Выполнить операцию из меню игрока (playerconfirm.yml) и вернуться в
-     *  предыдущее меню. op — "add"|"remove"; role — целевая роль (для add —
-     *  кого добавить, для remove — кого убрать; НЕ текущая роль игрока).
-     *  Двойной клик не страшен: после перехода инвентарь подтверждения
-     *  больше не в open — клик игнорируется. */
+    /**
+     * Execute action from playerconfirm menu.
+     */
     private void execPlayerAction(Player p, OpenMenu om, String op, String role) {
         String rawUuid = om.ctx.get("_pc-uuid");
         UUID uuid = null;
@@ -3581,14 +3246,10 @@ public class MenuManager implements Listener {
         goBack(p);
     }
 
-    /** Legacy: выполнить операцию из контекста подтверждения (@pc-confirm). */
     private void confirmPlayerAction(Player p, OpenMenu om) {
         execPlayerAction(p, om, om.ctx.get("_pc-op"), om.ctx.get("_pc-role"));
     }
 
-    /** Кнопка «Добавить игрока» в playerconfirm: ЛКМ — участник, ПКМ —
-     *  владелец, Shift+ЛКМ — убрать участника, Shift+ПКМ — убрать владельца
-     *  (подтверждение — сам выбор действия в этом меню). */
     private void playerConfirmAction(Player p, OpenMenu om, org.bukkit.event.inventory.ClickType ct) {
         switch (ct) {
             case RIGHT -> execPlayerAction(p, om, "add", "owner");
@@ -3598,8 +3259,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Legacy-кнопка «Удалить» (@pc-remove, без кнопки в дефолтном playerconfirm):
-     *  убрать игрока по ЕГО текущей роли (у владельца — защита последнего). */
     private void playerConfirmRemove(Player p, OpenMenu om) {
         org.bukkit.World world = worldFrom(om.ctx);
         ProtectedRegion region = world == null ? null : plugin.wg().byName(world, om.ctx.get("region"));
@@ -3616,7 +3275,6 @@ public class MenuManager implements Listener {
         execPlayerAction(p, om, "remove", curOwner ? "owner" : "member");
     }
 
-    /** Сколько регионов у игрока всего по мирам: [0]=владелец, [1]=участник. */
     private int[] playerRegionCounts(UUID uuid) {
         int owners = 0;
         int members = 0;
@@ -3630,14 +3288,12 @@ public class MenuManager implements Listener {
                         members++;
                     }
                 } catch (Throwable ignored) {
-                    // WG сломано на этом регионе — пропускаем
                 }
             }
         }
         return new int[]{owners, members};
     }
 
-    /** Ник игрока в регионе (по Participant) или запасной вариант. */
     private String participantName(ProtectedRegion region, UUID uuid, String fallback) {
         for (dev.qqregions.wg.Wg.Participant pa : plugin.wg().participants(region)) {
             if (uuid.equals(pa.uuid())) {
@@ -3647,7 +3303,6 @@ public class MenuManager implements Listener {
         return fallback;
     }
 
-    /** UUID по строке: либо готовый UUID, либо ник игрока (оффлайн). */
     private UUID resolvePlayerUuid(String id) {
         try {
             return UUID.fromString(id.trim());
@@ -3661,8 +3316,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Баланс игрока через Vault (или «—», если экономика недоступна). Число БЕЗ символа валюты —
-     *  символ отдаётся отдельным заполнителем {…-symbol}. */
     private String playerBalance(UUID uuid) {
         try {
             if (!plugin.market().economy().enabled()) {
@@ -3675,7 +3328,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Символ валюты для заполнителей {…-symbol} (пусто, если экономика выключена). */
     private String currencySymbol() {
         try {
             if (!plugin.market().economy().enabled()) {
@@ -3687,7 +3339,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Клан игрока через JustTeams (или «—»). */
     private String playerClan(UUID uuid) {
         try {
             dev.qqregions.raid.JustTeamsHook.TeamRef team = plugin.raid().teams().team(uuid);
@@ -3697,8 +3348,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Максимум регионов игрока (config max-regions + купленные «+регионы»;
-     *  «∞» — без лимита / сразу админ-обход прав). */
     private String playerMaxRegions(UUID uuid) {
         String inf = plugin.lang().get("menu.limit-inf");
         try {
@@ -3717,23 +3366,14 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Начать ввод запроса в чат: фильтр по флагам/рынку или поиск региона по имени
-     *  (kind: flag|market|region). Меню при этом закрывается — игрок пишет в чат,
-     *  результат применения открывает меню заново (applySearch). */
     private void startSearchPrompt(Player p, OpenMenu om, String kind) {
         pendingSearch.put(p.getUniqueId(), new SearchPrompt(om, kind));
-        // закрываем меню: игрок вводит запрос в чат, результат открывает
-        // меню заново (applySearch). Без закрытия чат «прилипает» к инвентарю.
         p.closeInventory();
-        // Поиск игрока — своя подсказка (menu.player-search-prompt), у
-        // рынка/флагов/регионов — общая (market.search-prompt).
         plugin.lang().sendMsg(p, "player".equalsIgnoreCase(kind)
                 ? "menu.player-search-prompt" : "market.search-prompt");
         plugin.lang().sendMsg(p, "market.search-cancel");
     }
 
-    /** Цикл сортировки предложений рынка: Название A-Z → Название Z-A →
-     *  Цена по возрастанию → Цена по убыванию → По умолчанию. */
     private void cycleSort(Player p, OpenMenu om) {
         String cur = om.ctx.getOrDefault("_sort", "default");
         int idx = MARKET_SORT.indexOf(cur);
@@ -3743,15 +3383,12 @@ public class MenuManager implements Listener {
         render(p, om.menu, om.ctx, om.page, om.role, om.kind);
     }
 
-    /** Локализованная подпись режима сортировки рынка (menu.market-sort-*). */
     private String marketSortLabel(String sort) {
         String label = plugin.lang().get("menu.market-sort-" + sort);
         return label == null || label.isEmpty() ? sort : label;
     }
 
     /**
-     * Цикл сортировки флагов в меню флагов (@flag-sort):
-     * A-Z (англ. имя) -> А-Я (перевод) -> Z-A -> Я-А.
      */
     private void cycleFlagSort(Player p, OpenMenu om) {
         String cur = om.ctx.getOrDefault("_flagsort", "en");
@@ -3768,7 +3405,6 @@ public class MenuManager implements Listener {
         render(p, om.menu, om.ctx, om.page, om.role, om.kind);
     }
 
-    /** Подпись режима сортировки флагов (menu.flag-sort-*). */
     private String flagSortLabel(String sort) {
         String label = plugin.lang().get("menu.flag-sort-" + sort);
         return label == null || label.isEmpty() ? sort : label;
@@ -3790,8 +3426,7 @@ public class MenuManager implements Listener {
             reopenPrev(e.getPlayer(), pr, "");
             return;
         }
-        if (text.equalsIgnoreCase("cancel") || text.equalsIgnoreCase("отмена")
-                || text.equalsIgnoreCase("сброс") || text.equalsIgnoreCase("off")) {
+        if (text.equalsIgnoreCase("off") || text.equalsIgnoreCase("cancel") || text.equals("-")) {
             plugin.lang().sendMsg(e.getPlayer(), "market.search-off");
             clearSearch(pr);
             reopenPrev(e.getPlayer(), pr, "");
@@ -3824,9 +3459,6 @@ public class MenuManager implements Listener {
             case "regionfilter", "region-filter" -> "myregions";
             default -> "playersearch";
         };
-        // Поиск по кириллице в названиях территорий можно отключить
-        // (по умолчанию выключено: region-name.regex обычно разрешает
-        //  только латиницу, цифры и символы).
         if ("_regionfilter".equals(key) && !plugin.config().searchCyrillic()
                 && hasCyrillic(query)) {
             plugin.lang().sendMsg(p, "menu.search-cyrillic-off");
@@ -3836,20 +3468,14 @@ public class MenuManager implements Listener {
         plugin.lang().sendMsg(p, "market.search-set", "query", query);
         OpenMenu live = open.get(id);
         if (live != null) {
-            // меню ещё открыто — кладём фильтр в ЖИВОЙ контекст и перерисовываем
             live.ctx.put(key, query);
             render(p, live.menu, live.ctx, live.page, live.role, live.kind);
         } else {
-            // инвентарь закрыли во время ввода — переоткрываем с фильтром
             pr.om.ctx.put(key, query);
             open(p, menuName, pr.om.ctx, 0, pr.om.role, false);
         }
     }
 
-    /** Поиск региона по имени (из главного меню «Поиск региона»).
-     *  Точно одно совпадение → сразу info-меню региона (как /region info).
-     *  Несколько → открывается меню-результат menus/regionsearch.yml со списком
-     *  совпавших регионов (страницы, клик = info). 0 → сообщение и возврат. */
     private void applyRegionSearch(Player p, SearchPrompt pr, String query) {
         List<String> matches = findRegions(query);
         if (matches.isEmpty()) {
@@ -3891,7 +3517,6 @@ public class MenuManager implements Listener {
         open(p, "regionsearch", ctx, 0, null, true);
     }
 
-    /** Все регионы (по всем мирам), имя которых содержит запрос; без banned/__global__. */
     private List<String> findRegions(String query) {
         List<String> out = new ArrayList<>();
         String q = query.toLowerCase(java.util.Locale.ROOT);
@@ -3909,7 +3534,6 @@ public class MenuManager implements Listener {
         return out;
     }
 
-    /** Вернуться к меню, из которого запускался поиск (если оно ещё живо). */
     private void reopenPrev(Player p, SearchPrompt pr, String query) {
         OpenMenu live = open.get(p.getUniqueId());
         if (live != null) {
@@ -3919,7 +3543,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Снять активный фильтр поиска (при отмене поиска в чате). */
     private void clearSearch(SearchPrompt pr) {
         if (pr == null || pr.kind == null) {
             return;
@@ -3934,7 +3557,7 @@ public class MenuManager implements Listener {
         if (pr.om != null) {
             pr.om.ctx.remove(key);
         }
-        // живой контекст открытого меню (он же переиспользуется при перерисовке)
+    /** Владелец и следующий номер свободного региона {base}-{N} (глобально в мире, регистронезависимо). */
         for (OpenMenu live : open.values()) {
             if (live.ctx != null) {
                 live.ctx.remove(key);
@@ -3942,7 +3565,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Кнопки совпавших регионов для меню regionsearch. */
     private List<MenuItem> regionSearchItems(Menu menu, Player viewer, Map<String, String> ctx) {
         List<MenuItem> out = new ArrayList<>();
         String q = ctx.get("_regionsearch");
@@ -3973,8 +3595,6 @@ public class MenuManager implements Listener {
         return out;
     }
 
-    /** Клик по найденному региону из меню regionsearch/regionpicker: открывает
-     *  info с ролью игрока либо запускает usereditor. Фиксированный формат кнопки: @rinfo:мир:регион. */
     private void openFoundRegion(Player p, String spec) {
         int i = spec.indexOf(':');
         if (i <= 0 || i == spec.length() - 1) {
@@ -4033,7 +3653,6 @@ public class MenuManager implements Listener {
         return plugin.config().isBannedRegion(name) || name.startsWith("__global__");
     }
 
-    /** Ввод ника игрока в чат для добавления владельца/участника. */
     private void startPrompt(Player p, OpenMenu om, String kind) {
         if (!p.hasPermission("qqregions.admin") && !"owner".equalsIgnoreCase(om.role)) {
             plugin.lang().send(p, "menu.participants-owner-only");
@@ -4045,8 +3664,6 @@ public class MenuManager implements Listener {
         String k = kind.toLowerCase(java.util.Locale.ROOT);
         boolean ownerRole = "owner".equalsIgnoreCase(k);
         pendingAdd.put(p.getUniqueId(), new AddPrompt(om, k));
-        // закрываем меню: игрок вводит ник в чат, после ответа меню
-        // открывается снова (addPlayerFromChat)
         p.closeInventory();
         plugin.lang().sendMsg(p, ownerRole ? "menu.add-chat-prompt-owner" : "menu.add-chat-prompt-member");
     }
@@ -4091,7 +3708,7 @@ public class MenuManager implements Listener {
         if (!p.isOnline()) {
             return;
         }
-        if (name.isEmpty() || name.equalsIgnoreCase("отмена") || name.equalsIgnoreCase("cancel")) {
+        if (name.isEmpty() || name.equalsIgnoreCase("cancel") || name.equals("-")) {
             plugin.lang().send(p, "menu.add-cancelled");
             return;
         }
@@ -4106,14 +3723,11 @@ public class MenuManager implements Listener {
             plugin.lang().send(p, "menu.player-not-found", "player", name);
             return;
         }
-        // Меню закрылось при открытии чата (клиент закрывает инвентарь), поэтому
-        // вернуть «Назад» в список игроков: добавляем его в историю вручную.
         Deque<NavState> stack = history.computeIfAbsent(p.getUniqueId(), k -> new ArrayDeque<>());
         stack.push(new NavState("players", new HashMap<>(pr.om.ctx), pr.om.role));
         while (stack.size() > 20) {
             stack.removeLast();
         }
-        // Вместо мгновенного добавления — меню подтверждения с инфо об игроке.
         openPlayerConfirm(p, world, region, target, name, "add", pr.kind);
     }
 
@@ -4147,11 +3761,8 @@ public class MenuManager implements Listener {
         final int page;
         int maxPages;
         final Kind kind;
-        /** Последний отрисованный заголовок окна (для «мягкого» обновления). */
         String lastTitle;
-        /** Тиков до следующего автообновления. */
         int ticks;
-        /** Время последней реальной перерисовки (ms) — для дебаунса кликов. */
         long lastRenderAt;
 
         OpenMenu(Player player, Inventory inv, Menu menu, Map<String, String> ctx,
@@ -4168,8 +3779,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Контекст промпта «введите ник»: копия OpenMenu + роль добавления
-     *  ("owner"/"member"). Переживает закрытие меню открытием чата. */
     private static class AddPrompt {
         final OpenMenu om;
         final String kind;
@@ -4180,7 +3789,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Контекст промпта «введите значение флага»: копия OpenMenu + id флага. */
     private static class FlagPrompt {
         final OpenMenu om;
         final String flagId;
@@ -4191,9 +3799,6 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Контекст поискового промпта: копия OpenMenu + вид поиска
-     *  ("market"/"flag"). Позволяет применить поиск, даже если меню
-     *  закрылось за время ввода, и переоткрыть его с результатом. */
     private static class SearchPrompt {
         final OpenMenu om;
         final String kind;
@@ -4204,7 +3809,11 @@ public class MenuManager implements Listener {
         }
     }
 
-    /** Точка истории для кнопки @back (откуда пришли, чтобы вернуться). */
     private record NavState(String menuName, Map<String, String> ctx, String role) {
     }
 }
+
+
+
+
+

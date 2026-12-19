@@ -19,7 +19,7 @@ import java.util.Map;
  *       {@code [#lime]};</li>
  *   <li>голый {@code #RRGGBB} прямо перед текстом ({@code #FFFFFFописание}).</li>
  * </ul>
- * Строки без признаков MiniMessage идут тем же legacy-путём, что и раньше, —
+ * Строки без признаков MiniMessage идут тем же legacy-путём, что и раньше, -
  * ничего не ломается.
  */
 public final class Msg {
@@ -46,7 +46,7 @@ public final class Msg {
      * Преобразует строку в Adventure-компонент. Если строка содержит
      * MiniMessage-разметку (градиенты/теги), она парсится MiniMessage,
      * при этом legacy-коды ({@code &c}) заранее переводятся в мини-эквиваленты.
-     * Иначе — legacy-путь через Colors (как раньше). Битые мини-строки
+     * Иначе - legacy-путь через Colors (как раньше). Битые мини-строки
      * не роняют: откат на legacy-разбор.
      */
     public static Component color(String s) {
@@ -61,7 +61,7 @@ public final class Msg {
                     // Голые #RRGGBB -> мини-теги, затем legacy '&' -> мини, затем парсим.
                     return mm.deserialize(legacyToMini(protectHex(raw, true)));
                 } catch (Throwable ignored) {
-                    // падение мини-парсера — не ломаем вывод, уходим на legacy.
+                    // падение мини-парсера - не ломаем вывод, уходим на legacy.
                 }
             }
         }
@@ -180,9 +180,9 @@ public final class Msg {
                 i = end + 1;
                 continue;
             }
-            // &#RRGGBB — ЕДИНЫЙ токен (уже legacy/мини-обёртка): не даём
+            // &#RRGGBB - ЕДИНЫЙ токен (уже legacy/мини-обёртка): не даём
             // конвертируемому '#' оторваться от '&'. Иначе остаётся голый
-            // '&' перед текстом, а цвет не применяется — в заголовках окон
+            // '&' перед текстом, а цвет не применяется - в заголовках окон
             // (menus/*.yml "&#000000Помощь") вместо «Чёрный Помощь»
             // отображался "&Помощь".
             if (c == '&' && i + 8 <= n && s.charAt(i + 1) == '#') {
@@ -247,7 +247,7 @@ public final class Msg {
             }
             if (c == '&' && i + 1 < n) {
                 char code = s.charAt(i + 1);
-                // &x&F&F&5&5&5&5 (ванильный RGB) — 6 пар "&<hex>"
+                // &x&F&F&5&5&5&5 (ванильный RGB) - 6 пар "&<hex>"
                 if ((code == 'x' || code == 'X') && i + 14 <= n && s.charAt(i + 2) == '&') {
                     StringBuilder hex = new StringBuilder(6);
                     int j = i + 2;

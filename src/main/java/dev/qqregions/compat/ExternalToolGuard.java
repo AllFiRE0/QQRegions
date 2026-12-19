@@ -25,7 +25,7 @@ import java.util.UUID;
 
 /**
  * Защита от чужих инструментов выделения WorldEdit/WorldGuard и от их
- * команд — без единого изменения уже работающей логики плагина.
+ * команд - без единого изменения уже работающей логики плагина.
  *
  * <p>Три независимых механизма (все выключаются в config.yml → compat.worldedit):
  *
@@ -34,13 +34,13 @@ import java.util.UUID;
  *       {@code PlayerInteractEvent}. Мы ловим его на {@link EventPriority#LOWEST}
  *       (раньше WE) и для игрока без bypass-права отвязываем инструмент от
  *       предмета: {@code LocalSession.setTool(itemType, null)}. Предмет при этом
- *       остаётся полностью ванильным — добыча и установка блоков не ломаются,
+ *       остаётся полностью ванильным - добыча и установка блоков не ломаются,
  *       просто WE перестаёт считать этот предмет своим инструментом. Если
  *       отвязать не вышло (например, у сервера задан WE default-tool), клик
- *       отменяется — это запасной путь.</li>
+ *       отменяется - это запасной путь.</li>
  *   <li><b>Материалы сторонних плагинов.</b> Для материалов из
  *       {@code blocked-materials} (например «кожа» для просмотра региона)
- *       клик отменяется напрямую — отменять нужно, потому что отвязать
+ *       клик отменяется напрямую - отменять нужно, потому что отвязать
  *       чужой инструмент нечем.</li>
  *   <li><b>Перехват команд.</b> Команды из {@code command-overrides}
  *       ({@code //wand} и т.п.) игроку без bypass-права не выдают топор, а
@@ -88,7 +88,7 @@ public final class ExternalToolGuard implements Listener {
 
     /**
      * Клик предметом, который WorldEdit считает своим инструментом.
-     * LOWEST — раньше WorldEdit (он слушает на NORMAL).
+     * LOWEST - раньше WorldEdit (он слушает на NORMAL).
      */
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInteract(PlayerInteractEvent e) {
@@ -109,7 +109,7 @@ public final class ExternalToolGuard implements Listener {
             return;
         }
 
-        // Клик по воздуху физически ничего не значит — трогать нечего.
+        // Клик по воздуху физически ничего не значит - трогать нечего.
         if (e.getAction() == Action.PHYSICAL) {
             return;
         }
@@ -123,7 +123,7 @@ public final class ExternalToolGuard implements Listener {
                     notifyBlockedTool(p, "compat.tool-unbound", null);
                 }
             } else {
-                // Отвязать не вышло — глушим клик, чтобы инструмент точно не сработал.
+                // Отвязать не вышло - глушим клик, чтобы инструмент точно не сработал.
                 if (e.getHand() == EquipmentSlot.HAND) {
                     e.setCancelled(true);
                     plugin.dbg("external tool click blocked (fallback): " + p.getName());
@@ -157,7 +157,7 @@ public final class ExternalToolGuard implements Listener {
 
     /**
      * Перехват команд WorldEdit/WorldGuard: //wand и прочие из конфига.
-     * LOWEST — раньше Bukkit-диспетчера команд.
+     * LOWEST - раньше Bukkit-диспетчера команд.
      */
     @EventHandler(priority = EventPriority.LOWEST)
     public void onCommand(PlayerCommandPreprocessEvent e) {
@@ -234,7 +234,7 @@ public final class ExternalToolGuard implements Listener {
             return false;
         }
         switch (cmd) {
-            case "pos1", "pos2", "hpos1", "hpos2", "chunk", "expand", "contract",
+            case "pos1", "pos2", "hpos1", "hpos2", "1", "2", "chunk", "expand", "contract",
                  "outset", "inset", "shift", "sel", "deselect", "gsel", "wand", "w",
                  "cube", "sphere", "cyl", "cylinder", "prism", "hcyl", "ellipsoid",
                  "poly", "hpoly" -> {
@@ -319,8 +319,8 @@ public final class ExternalToolGuard implements Listener {
             case "inset" -> "/" + base + " select outset";
             case "shift" -> "/" + base + " select expand";
             case "chunk" -> "/" + base + " select chunk";
-            case "pos1", "hpos1" -> "/" + base + " select pos 1";
-            case "pos2", "hpos2" -> "/" + base + " select pos 2";
+            case "pos1", "hpos1", "1" -> "/" + base + " select pos 1";
+            case "pos2", "hpos2", "2" -> "/" + base + " select pos 2";
             case "sel", "deselect", "gsel" -> "/" + base + " select";
             default -> "/" + base + " select";
         };
@@ -345,7 +345,7 @@ public final class ExternalToolGuard implements Listener {
 
     /**
      * Живой импорт выделения из WorldEdit/FAWE: выделил область топором
-     * //wand — она появилась и у нас. Вызывается из общего тика плагина.
+     * //wand - она появилась и у нас. Вызывается из общего тика плагина.
      */
     public void tickImport() {
         Config.WeCompatOptions o = opt();
@@ -402,7 +402,7 @@ public final class ExternalToolGuard implements Listener {
                 && (plugin.selections().session(p) != null || mayImport(p));
     }
 
-    /** Наше выделение изменилось (кнопки, колесо, команды) — отразить в WE/sVis. */
+    /** Наше выделение изменилось (кнопки, колесо, команды) - отразить в WE/sVis. */
     public void mirrorToWe(Player p, Selection sel) {
         try {
             if (mirrorsWe(p)) {
@@ -413,7 +413,7 @@ public final class ExternalToolGuard implements Listener {
         }
     }
 
-    /** Полный сброс границ — очистить и WE-селекцию. */
+    /** Полный сброс границ - очистить и WE-селекцию. */
     public void clearWe(Player p) {
         try {
             if (mirrorsWe(p)) {
@@ -425,7 +425,7 @@ public final class ExternalToolGuard implements Listener {
     }
 
     /**
-     * Выделение для создания региона: наше, иначе — импорт из WorldEdit.
+     * Выделение для создания региона: наше, иначе - импорт из WorldEdit.
      * Используется /rg create и кнопкой «создать», чтобы //wand работал.
      */
     public Selection selectionFor(Player p) {

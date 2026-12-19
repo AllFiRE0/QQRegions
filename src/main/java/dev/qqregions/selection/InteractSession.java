@@ -31,7 +31,7 @@ import java.util.List;
 /**
  * Интерактивная сессия выделения (/region select).
  * Сохраняет инвентарь игрока, выкладывает кнопки в хотбар (слоты можно
- * свободно переключать; действие — кликом зажатой кнопкой), колесо мыши
+ * свободно переключать; действие - кликом зажатой кнопкой), колесо мыши
  * в режиме выделения двигает активную точку. Частицы и боссбар настраиваются
  * в config.yml. Если включён sync-worldedit, выделение передаётся в WorldEdit
  * (sVis подсвечивает область автоматически).
@@ -92,7 +92,7 @@ public class InteractSession {
     }
 
     /** Запускает сессию. Возвращает false, если инвентарь не удалось снять на
-     *  диск — сессия не стартует, игрок не остаётся без вещей. */
+     *  диск - сессия не стартует, игрок не остаётся без вещей. */
     public boolean start() {
         String uuid = player.getUniqueId().toString();
         if (!plugin.store().save(uuid, player.getInventory())) {
@@ -152,9 +152,9 @@ public class InteractSession {
     }
 
     /** Кладёт на головку текстуру скина из base64 value (value из profile
-     *  текстур, не URL). Через MenuItem.applyHeadTexture — тот же путь, что
+     *  текстур, не URL). Через MenuItem.applyHeadTexture - тот же путь, что
      *  используют головы в меню (paper-профиль + property "textures", при
-     *  провале — рефлексия OBC), без прямых запросов: клиент сам подтянет,
+     *  провале - рефлексия OBC), без прямых запросов: клиент сам подтянет,
      *  если такой скин есть. */
     private void applySkin(org.bukkit.inventory.meta.SkullMeta skull, String value) {
         try {
@@ -275,7 +275,7 @@ public class InteractSession {
      * Перепривязка при смене режима: подхватываем выделение WE/FAWE (если у нас
      * своего ещё нет), а прежние точки дальше interactive.rebind-radius
      * сбрасываем полностью. Уцелевшие точки продолжает редактировать новый
-     * режим — новые точки при этом не создаются.
+     * режим - новые точки при этом не создаются.
      */
     private void rebindExisting() {
         try {
@@ -298,7 +298,7 @@ public class InteractSession {
         plugin.toolGuard().clearWe(player);
     }
 
-    /** Кнопки «точка 1/2»: как /region select point — берём блок по прицелу
+    /** Кнопки «точка 1/2»: как /region select point - берём блок по прицелу
      *  (не дальше interactive.select-point-max-distance), иначе позицию игрока.
      *  Работает и в воздухе, и по блоку. */
     private void setPoint(int which) {
@@ -362,7 +362,7 @@ public class InteractSession {
         if (selectingMode) {
             SelectionManager mgr = plugin.selections();
             if (mgr.get(player) == null) {
-                // Первая точка — на теле игрока, вторая — в ногах; дальше свободно.
+                // Первая точка - на теле игрока, вторая - в ногах; дальше свободно.
                 BlockVector3 feet = feet(player);
                 Selection sel = new Selection(player.getWorld(), feet.withY(feet.getBlockY() + 1), feet);
                 mgr.set(player, mgr.clampToWorld(sel));
@@ -377,7 +377,7 @@ public class InteractSession {
                 "point", plugin.lang().fmt("select.point-" + activePoint));
     }
 
-    /** «Выбрать границы заново»: сбрасываются ВСЕ границы — выделение,
+    /** «Выбрать границы заново»: сбрасываются ВСЕ границы - выделение,
      *  подсветка сессии/команд и WE-селекция; режим колеса выключается. */
     private void reset() {
         plugin.selections().resetBorders(player);
@@ -418,7 +418,7 @@ public class InteractSession {
         // при keepInventory=false вещи выпадают из игрока (как обычная смерть),
         // при keepInventory=true возвращаются в инвентарь.
         if (player.isDead()) {
-            plugin.dbg("session end (death): " + player.getName() + " — снимок обработает onDeath");
+            plugin.dbg("session end (death): " + player.getName() + " - снимок обработает onDeath");
         } else {
             inv.clear();
             inv.setArmorContents(armor);
@@ -489,7 +489,7 @@ public class InteractSession {
     }
 
     /**
-     * Обработка прокрутки колеса. steps — число "щелчков" за одно движение
+     * Обработка прокрутки колеса. steps - число "щелчков" за одно движение
      * (Bukkit при быстром прокручивании шлёт ОДИН PlayerItemHeldEvent с
      * разницей слотов > 1; раньше такие броски игнорировались, и точка не
      * двигалась). Теперь точка смещается пропорционально числу шагов.
@@ -510,7 +510,7 @@ public class InteractSession {
             return;
         }
         if (next == cur) {
-            return; // крошечный шаг округлился в 0 — состояние не меняется
+            return; // крошечный шаг округлился в 0 - состояние не меняется
         }
         plugin.selections().set(player, plugin.selections().clampToWorld(sel.withPoint(activePoint, next)));
         syncWorldEdit();
@@ -525,7 +525,7 @@ public class InteractSession {
     /**
      * Движение активной точки ТОЛЬКО по направлению взгляда (все оси).
      * За одно деление колеса точка проходит
-     * wheel-distance * (shift-множитель) / wheel-slots блоков; steps —
+     * wheel-distance * (shift-множитель) / wheel-slots блоков; steps -
      * сколько делений прокрутили за раз. Дробные остатки копятся в wheelAcc,
      * чтобы медленные значения не терялись.
      */
@@ -563,11 +563,11 @@ public class InteractSession {
         } else if (next.getBlockY() > maxY) {
             clamped = clamped.withY(maxY);
         }
-        // Совсем не сдвинулось (дробный шаг округлился в 0) — без сообщений.
+        // Совсем не сдвинулось (дробный шаг округлился в 0) - без сообщений.
         if (next.equals(cur)) {
             return cur;
         }
-        // Хотели сдвинуться, но упёрлись в границу мира — сообщение.
+        // Хотели сдвинуться, но упёрлись в границу мира - сообщение.
         if (clamped.equals(cur)) {
             return null;
         }
@@ -630,15 +630,15 @@ public class InteractSession {
             view.cleanup();
             return;
         }
-        // Объём и маркер красим цветом ПОСЛЕДНЕЙ установленной точки (точка 1 —
-        // оранжевый, точка 2 — зелёный), как в командном / select point: иначе
+        // Объём и маркер красим цветом ПОСЛЕДНЕЙ установленной точки (точка 1 -
+        // оранжевый, точка 2 - зелёный), как в командном / select point: иначе
         // кнопки точек (и топор) вне select-режима всегда давали зелёный
         // (по умолчанию стиля точки 2).
         Config.PointStyle st = sel.lastPoint() == 1 ? cfg.pointStyle(1) : cfg.pointStyle(2);
         if (selectingMode) {
             view.renderSelect(sel, cfg.pointStyle(1), cfg.pointStyle(2), activePoint);
         } else if (sel.volume() <= 1) {
-            // одиночная точка — маркер вместо объёма
+            // одиночная точка - маркер вместо объёма
             view.renderNow(sel, st.highlight, st.block, sel.getPos(1));
         } else {
             view.update(sel, st.highlight, st.block, null);
@@ -660,7 +660,7 @@ public class InteractSession {
             boolean bossbarHandlesActionbar = cfg.bossbar().enabled
                     && "ACTIONBAR".equals(cfg.bossbar().mode);
             if (so.info.enabled) {
-                // доп. инфо-экшнбар (высоты/конфликты) — заменяет статусный экшнбар.
+                // доп. инфо-экшнбар (высоты/конфликты) - заменяет статусный экшнбар.
                 infoTimer += 5;
                 if (infoTimer >= so.info.updateTicks) {
                     infoTimer = 0;
@@ -746,7 +746,7 @@ public class InteractSession {
     /**
      * Передаёт текущее выделение в WorldEdit-сессию игрока, чтобы sVis
      * (Selection Visualizer) сразу подсвечивал область. Работает тихим
-     * fallback'ом: при любых ошибках — только debug-лог, без помех сессии.
+     * fallback'ом: при любых ошибках - только debug-лог, без помех сессии.
      */
     private void syncWorldEdit() {
         if (!plugin.config().syncWorldEdit()) {

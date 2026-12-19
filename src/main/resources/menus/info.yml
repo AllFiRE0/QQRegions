@@ -1,15 +1,15 @@
 # ============================================================
-#  QQRegions — информационное меню территории (/territory info)
+#  QQRegions - информационное меню территории (/territory info)
 #
 #  Шаблоны выбираются по роли игрока в территории (role-required):
-#    owner  — владелец: всё + флаги + управление игроками + телепорт
-#    member — участник: база + списки, без флагов
-#    other  — посторонний: только базовая информация
+#    owner  - владелец: всё + флаги + управление игроками + телепорт
+#    member - участник: база + списки, без флагов
+#    other  - посторонний: только базовая информация
 #  Любой шаблон с пустым role-required подходит любой роли.
 #
 #  Переменные: {region} {world} {player} {role} {owners} {members}
 #              {type} {area} {volume} {priority} {status}
-#              {my-regions} {max-regions} {max-blocks} — лимиты игрока
+#              {my-regions} {max-regions} {max-blocks} - лимиты игрока
 #  Рейд-кнопка: {raid-clan} {raid-balance} {raid-balance-symbol} {raid-online} {raid-total}
 #               {raid-in-region} {raid-needed}
 #
@@ -124,10 +124,10 @@ Menus:
           - "&7Переместиться в центр территории"
           - "&7(нужен купленный и включённый"
           - "&7флаг «Телепорт к владениям»)"
-        # Кнопка видна всем владельцам (и админам) — а не только админам:
+        # Кнопка видна всем владельцам (и админам) - а не только админам:
         # реальная проверка «можно ли на самом деле телепортироваться» идёт
         # по флагу teleport-owners внутри @teleport (см. teleportToRegion()
-        # в MenuManager.java). qqregions.use — базовое право (default: true).
+        # в MenuManager.java). qqregions.use - базовое право (default: true).
         permission: qqregions.use
         commands:
           - "@teleport"

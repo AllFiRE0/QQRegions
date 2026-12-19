@@ -19,26 +19,26 @@ import java.util.Map;
 
 /**
  * Голограмма-вывеска рынка (market.market-holo): для каждого активного
- * объявления — ОДНА плавающая текстовая голограмма, которая «облетает»
+ * объявления - ОДНА плавающая текстовая голограмма, которая «облетает»
  * периметр региона следом за игроком и всегда смотрит на него.
  *
  * Поведение:
- *  — позиция: ближайшая к игроку точка периметра региона (по X/Z), высота Y =
+ *  - позиция: ближайшая к игроку точка периметра региона (по X/Z), высота Y =
  *    уровень игрока + market-holo.y-offset;
- *  — смотрит всегда на игрока (billboard CENTER);
- *  — видна любому игроку в радиусе view-distance, чей Y внутри высот региона
+ *  - смотрит всегда на игрока (billboard CENTER);
+ *  - видна любому игроку в радиусе view-distance, чей Y внутри высот региона
  *    (игрок выше/ниже региона голограмму НЕ увидит);
- *  — без зрителя прячется.
+ *  - без зрителя прячется.
  *
  * Содержимое зависит от состояния объявления (lang.yml market-holo.*):
- *   публичная продажа   — «Продаёт {owner} за {price}»
- *   публичная аренда    — «Сдаёт {owner} за {price} на {time}»
- *   приватная аренда    — «Сдаёт {owner} игроку {nick} за {price} на {time}»
- *   приватная продажа   — «{owner} ждёт покупку от {nick} за {price}»
+ *   публичная продажа   - «Продаёт {owner} за {price}»
+ *   публичная аренда    - «Сдаёт {owner} за {price} на {time}»
+ *   приватная аренда    - «Сдаёт {owner} игроку {nick} за {price} на {time}»
+ *   приватная продажа   - «{owner} ждёт покупку от {nick} за {price}»
  *
  * Вывеска существует только для активного/публичного или приватного
- * объявления и исчезает после продажи/аренды/снятия. Одна — на регион:
- * если регион вновь выставлен — текст обновляется.
+ * объявления и исчезает после продажи/аренды/снятия. Одна - на регион:
+ * если регион вновь выставлен - текст обновляется.
  */
 public final class MarketHolos {
 
@@ -71,7 +71,7 @@ public final class MarketHolos {
             String text = textOf(o);
             if (existing != null && existing.text.equals(text)
                     && existing.world.equals(o.world)) {
-                next.put(key, existing);              // без изменений — оставляем
+                next.put(key, existing);              // без изменений - оставляем
                 continue;
             }
             World w = org.bukkit.Bukkit.getWorld(o.world);
@@ -98,7 +98,7 @@ public final class MarketHolos {
         holos.putAll(next);
     }
 
-    /** Ведёт вывески за игроками (вызывается каждые 5 тиков; внутри — раз в секунду). */
+    /** Ведёт вывески за игроками (вызывается каждые 5 тиков; внутри - раз в секунду). */
     public void tick() {
         tickCounter++;
         if (tickCounter < 4) {
@@ -181,7 +181,7 @@ public final class MarketHolos {
             Location loc = p.getLocation();
             double y = loc.getY();
             if (y < minY || y > maxY) {
-                continue;            // игрок выше или ниже региона — не ведём
+                continue;            // игрок выше или ниже региона - не ведём
             }
             double d = rectDist(loc.getX(), loc.getZ(), minX, maxX, minZ, maxZ);
             if (d <= dist && d < bestD) {
@@ -210,7 +210,7 @@ public final class MarketHolos {
         double minX = Math.min(min.x(), max.x()), maxX = Math.max(min.x(), max.x());
         double minZ = Math.min(min.z(), max.z()), maxZ = Math.max(min.z(), max.z());
         if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) {
-            // игрок внутри по X/Z — точка на ближайшей к нему стороне
+            // игрок внутри по X/Z - точка на ближайшей к нему стороне
             double dL = x - minX, dR = maxX - x, dD = z - minZ, dU = maxZ - z;
             double bd = dL, bx = minX, bz = z;
             if (dR < bd) { bd = dR; bx = maxX; bz = z; }
@@ -286,7 +286,7 @@ public final class MarketHolos {
             applyScale((float) scale);
         }
 
-        /** Спрятать (масштаб 0 — невидима, остаётся на последней позиции). */
+        /** Спрятать (масштаб 0 - невидима, остаётся на последней позиции). */
         void hide() {
             if (visible) {
                 visible = false;

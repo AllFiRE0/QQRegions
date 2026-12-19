@@ -35,9 +35,9 @@ import org.bukkit.persistence.PersistentDataType;
 
 /**
  * Слушатели интерактивной сессии выделения:
- * хотбар свободен (действия — кликом кнопкой в руке и ПКМ/ЛКМ по воздуху),
+ * хотбар свободен (действия - кликом кнопкой в руке и ПКМ/ЛКМ по воздуху),
  * в select-режиме колесо двигает активную точку, ЛКМ пустой рукой меняет точку,
- * команды из protect-списка блокируются, чат — имя региона.
+ * команды из protect-списка блокируются, чат - имя региона.
  */
 public class InteractListener implements Listener {
 
@@ -207,9 +207,8 @@ public class InteractListener implements Listener {
         plugin.selections().endSession(p);
     }
 
-    /** Нанесён урон ДРУГОМУ ИГРОКУ — у атакующего сессия закрывается, если
+    /** Нанесён урон ДРУГОМУ ИГРОКУ - у атакующего сессия закрывается, если
      *  причина урона не исключена через cancel-causes. Заблокированный
-     *  block-deal-player-damage удар сессию не трогает (ignoreCancelled). */
     @EventHandler(ignoreCancelled = true)
     public void onDamageDealt(EntityDamageByEntityEvent e) {
         Player p = attackingPlayer(e);
@@ -248,7 +247,6 @@ public class InteractListener implements Listener {
     }
 
     /** Игрок в сессии сам не наносит урон игрокам/мобам, если включено
-     *  block-deal-player-damage / block-deal-mob-damage. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onDealProtectDamage(EntityDamageByEntityEvent e) {
         Player p = attackingPlayer(e);
@@ -302,7 +300,7 @@ public class InteractListener implements Listener {
         }
     }
 
-    /** Игрок, нанёсший урон напрямую или снарядом; null — не игрок. */
+    /** Игрок, нанёсший урон напрямую или снарядом; null - не игрок. */
     private static Player attackingPlayer(EntityDamageByEntityEvent e) {
         if (e.getDamager() instanceof Player p) {
             return p;
@@ -325,7 +323,7 @@ public class InteractListener implements Listener {
         return e.getDamager() instanceof LivingEntity;
     }
 
-    /** Смерть — сессия закрывается, выделение сбрасывается.
+    /** Смерть - сессия закрывается, выделение сбрасывается.
      *  Настоящие вещи при этом НЕ подлежат «защите»: при обычной смерти
      *  (keepInventory=false) они выпадают из игрока, как обычно; при
      *  keepInventory=true остаются в инвентаре. Иначе игроки стали бы
@@ -351,7 +349,7 @@ public class InteractListener implements Listener {
         }
     }
 
-    /** Кик — сессия закрывается, инвентарь восстанавливается. */
+    /** Кик - сессия закрывается, инвентарь восстанавливается. */
     @EventHandler
     public void onKick(PlayerKickEvent e) {
         // Причина отмены: игрок был кикнут во время активной сессии/выделения.
@@ -367,7 +365,7 @@ public class InteractListener implements Listener {
         restoreIfNeeded(e.getPlayer());
     }
 
-    /** Респавн — страховка: если снимок по какой-то причине не был обработан
+    /** Респавн - страховка: если снимок по какой-то причине не был обработан
      *  в onDeath (крэш между событиями), вернём его здесь как фолбэк. */
     @EventHandler
     public void onRespawn(PlayerRespawnEvent e) {

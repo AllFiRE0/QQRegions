@@ -30,16 +30,16 @@ import java.util.regex.Pattern;
  *
  * <p>Поддерживаемые форматы:
  * <ul>
- *   <li><b>Текущий контекст</b> — регион, в котором стоит игрок, и выделение
+ *   <li><b>Текущий контекст</b> - регион, в котором стоит игрок, и выделение
  *       самого игрока.</li>
- *   <li><b>Контекст региона</b> — {@code %qqregions_region_<мир>:<территория>_<поле>%}.
+ *   <li><b>Контекст региона</b> - {@code %qqregions_region_<мир>:<территория>_<поле>%}.
  *       Территория может быть и просто именем (тогда берётся мир игрока), и
  *       вложенным плейсхолдером ({@code %qqregions_region_{worldguard_region_name}_flags%}).</li>
- *   <li><b>Координаты выделения в разных форматах</b> — {@code _x,y,z}, {@code _x;y;z},
+ *   <li><b>Координаты выделения в разных форматах</b> - {@code _x,y,z}, {@code _x;y;z},
  *       {@code _x.y.z}, {@code _x y z}; можно указать регион:
  *       {@code %qqregions_selection_pos2_<регион>_x,y,z%} (pos1 = минимальный угол,
  *       pos2 = максимальный угол региона).</li>
- *   <li><b>Индексированные списки</b> — флаги, владельцы, участники, регионы игрока:
+ *   <li><b>Индексированные списки</b> - флаги, владельцы, участники, регионы игрока:
  *       {@code _1}, {@code _2}, ... Для флагов есть исключения:
  *       {@code %qqregions_region_<регион>_flag_1_r:pvp,build-allow%}.</li>
  * </ul>
@@ -525,6 +525,81 @@ public class QQExpansion extends PlaceholderExpansion {
         if (params.startsWith("region_flag_")) {
             return regionFlagCur(offline, params.substring("region_flag_".length()));
         }
+
+        // ---------- Distance-compat (dist_* -> qqregions_*) ----------
+        // Distance: %dist_region_<region_name>[_error]% => distance to region.
+        // Our native form is %qqregions_region_<ctx>_<field>% / region_<name>_... so this is ambiguous.
+        // We only treat it as Distance-compat when regionScoped could not resolve it AND the target is an
+        // actual existing region name (or an explicit custom error suffix was provided).
+        if (params.startsWith("region_")) {
+            String rest = resolveNested(offline, params.substring("region_".length()));
+            // Try full name first (region names may contain underscores).
+            String full = rest.trim();
+            ProtectedRegion maybeRegion = findRegion(offline, full);
+            if (maybeRegion != null) {
+                return distanceCompatRegionDistanceResolved(offline, full, null, maybeRegion);
+            }
+            // Then try stripping a trailing custom error suffix.
+            String[] split = splitTrailingError(rest);
+            if (split[1] != null) {
+                String candidate = split[0].trim();
+                ProtectedRegion maybe2 = findRegion(offline, candidate);
+                if (maybe2 != null) {
+                    return distanceCompatRegionDistanceResolved(offline, candidate, split[1], maybe2);
+                }
+                // Explicit error suffix but unknown region -> honor Distance-style error behavior.
+                return errOr(split[1], "Region not found: " + candidate);
+            }
+        }
+        if (params.startsWith("nearregion_")) {
+            String res = distanceCompatNearRegion(offline, params.substring("nearregion_".length()));
+            if (res != null) {
+                return res;
+            }
+        }
+        if (params.startsWith("region_owneramount_")) {
+            String res = distanceCompatOwnerMemberAmount(offline, params.substring("region_owneramount_".length()), true);
+            if (res != null) {
+                return res;
+            }
+        }
+        if (params.startsWith("region_memberamount_")) {
+            String res = distanceCompatOwnerMemberAmount(offline, params.substring("region_memberamount_".length()), false);
+            if (res != null) {
+                return res;
+            }
+        }
+        if (params.startsWith("region_consist_")) {
+            String res = distanceCompatConsistCreator(offline, params.substring("region_consist_".length()), false);
+            if (res != null) {
+                return res;
+            }
+        }
+        if (params.startsWith("region_creator_")) {
+            String res = distanceCompatConsistCreator(offline, params.substring("region_creator_".length()), true);
+            if (res != null) {
+                return res;
+            }
+        }
+        if (params.startsWith("region_owned_")) {
+            String res = distanceCompatOwnedMembed(offline, params.substring("region_owned_".length()), true);
+            if (res != null) {
+                return res;
+            }
+        }
+        if (params.startsWith("region_membed_")) {
+            String res = distanceCompatOwnedMembed(offline, params.substring("region_membed_".length()), false);
+            if (res != null) {
+                return res;
+            }
+        }
+        // Distance-compat: %qqregions_<player>,<world>,<x>,<y>,<z>[_error]%
+        if (params.indexOf(',') >= 0 && !params.startsWith("distance_")) {
+            String res = distanceCompatCoords(offline, params);
+            if (res != null) {
+                return res;
+            }
+        }
         return null;
     }
 
@@ -538,7 +613,7 @@ public class QQExpansion extends PlaceholderExpansion {
      * <p>Контекст региона ищется от самого длинного к самому короткому:
      * {@code region_spawn_flag_3} → контекст «spawn», поле «flag_3»;
      * {@code region_world:spawn_flag_3} → контекст «world:spawn».
-     * Если контекст не найден — используется текущий регион игрока.
+     * Если контекст не найден - используется текущий регион игрока.
      *
      * @return значение или null, если формат не наш (обработка продолжается
      *         в старых ветках выше).
@@ -566,7 +641,7 @@ public class QQExpansion extends PlaceholderExpansion {
                 return out;
             }
         }
-        // без явного контекста — текущий регион игрока
+        // без явного контекста - текущий регион игрока
         Resolved res = currentResolved(offline);
         if (res == null) {
             return null;
@@ -574,7 +649,7 @@ public class QQExpansion extends PlaceholderExpansion {
         return regionField(offline, res, r);
     }
 
-    /** Поле региона (после контекста). null — поле не распознано. */
+    /** Поле региона (после контекста). null - поле не распознано. */
     private String regionField(OfflinePlayer offline, Resolved res, String field) {
         if (field == null || field.isEmpty()) {
             return null;
@@ -610,7 +685,7 @@ public class QQExpansion extends PlaceholderExpansion {
             if (idx != null) {
                 return pickFlag(flagEntries(region, excludes), rest, null, null);
             }
-            // не номер, а имя флага — значение этого флага в регионе
+            // не номер, а имя флага - значение этого флага в регионе
             Flag<?> f = plugin.wg().flag(rest);
             if (f == null) {
                 return "";
@@ -643,11 +718,11 @@ public class QQExpansion extends PlaceholderExpansion {
             if (idx != null) {
                 return pick(ownerNames(region), idx);
             }
-            // «owner_<мир>:<регион>» — старое поведение (владелец оффера).
+            // «owner_<мир>:<регион>» - старое поведение (владелец оффера).
             if (rest.contains(":")) {
                 return null;
             }
-            // «owner_<регион>» — владельцы указанной территории
+            // «owner_<регион>» - владельцы указанной территории
             Resolved other = resolveRegion(offline, rest);
             if (other != null) {
                 return String.join(plugin.config().ownersSeparator(), ownerNames(other.region()));
@@ -765,8 +840,8 @@ public class QQExpansion extends PlaceholderExpansion {
     }
 
     /**
-     * Флаг по индексу (1-based). mode: null — «имя:значение», "name" — имя,
-     * "value" — значение. null — индекс не число (формат не наш).
+     * Флаг по индексу (1-based). mode: null - «имя:значение», "name" - имя,
+     * "value" - значение. null - индекс не число (формат не наш).
      */
     private String pickFlag(List<FlagEntry> list, String idxRaw, String mode, String unused) {
         Integer idx = indexOf(idxRaw);
@@ -795,8 +870,8 @@ public class QQExpansion extends PlaceholderExpansion {
      *
      * <p>Поддерживается: {@code x,y,z}, {@code x;y;z}, {@code x.y.z}, {@code x y z}
      * и те же форматы с контекстом региона:
-     * {@code selection_pos2_spawn_x,y,z} (pos1 — минимальный угол региона,
-     * pos2 — максимальный).
+     * {@code selection_pos2_spawn_x,y,z} (pos1 - минимальный угол региона,
+     * pos2 - максимальный).
      */
     private String selectionCoord(OfflinePlayer offline, int point, String rest) {
         String r = resolveNested(offline, rest);
@@ -964,7 +1039,7 @@ public class QQExpansion extends PlaceholderExpansion {
         return null;
     }
 
-    /** Текущий регион игрока вместе с миром (null — вне региона). */
+    /** Текущий регион игрока вместе с миром (null - вне региона). */
     private Resolved currentResolved(OfflinePlayer offline) {
         if (!(offline instanceof Player p)) {
             return null;
@@ -973,12 +1048,12 @@ public class QQExpansion extends PlaceholderExpansion {
         return r == null ? null : new Resolved(p.getWorld(), r);
     }
 
-    /** UUID игрока, для которого запрошен плейсхолдер (null — консоль/неизвестен). */
+    /** UUID игрока, для которого запрошен плейсхолдер (null - консоль/неизвестен). */
     private UUID playerUuid(OfflinePlayer offline) {
         return offline == null ? null : offline.getUniqueId();
     }
 
-    /** UUID по нику (онлайн — точно, офлайн — через кэш сервера). */
+    /** UUID по нику (онлайн - точно, офлайн - через кэш сервера). */
     private UUID uuidOf(String name) {
         if (name == null || name.trim().isEmpty()) {
             return null;
@@ -1146,7 +1221,7 @@ public class QQExpansion extends PlaceholderExpansion {
         return names;
     }
 
-    /** Число из строки (null — не число). */
+    /** Число из строки (null - не число). */
     private static Integer indexOf(String raw) {
         if (raw == null || raw.isEmpty()) {
             return null;
@@ -1158,7 +1233,7 @@ public class QQExpansion extends PlaceholderExpansion {
         }
     }
 
-    /** Элемент списка по индексу (1-based); "" — вне диапазона. */
+    /** Элемент списка по индексу (1-based); "" - вне диапазона. */
     private static String pick(List<String> list, int index) {
         if (index < 1 || index > list.size()) {
             return "";
@@ -1170,7 +1245,7 @@ public class QQExpansion extends PlaceholderExpansion {
     //  Дистанция: %qqregions_distance_<цель>[_<игрок>]_<mode>[_<формат>]%
     // ============================================================
 
-    /** Разбор параметров дистанции. null — формат не наш. */
+    /** Разбор параметров дистанции. null - формат не наш. */
     private String distanceParam(OfflinePlayer offline, String rest) {
         String r = resolveNested(offline, rest);
         if (r == null) {
@@ -1235,7 +1310,7 @@ public class QQExpansion extends PlaceholderExpansion {
         if (viewer == null || !viewer.isOnline()) {
             return "";
         }
-        // Цель в другом мире — дистанция не имеет смысла.
+        // Цель в другом мире - дистанция не имеет смысла.
         if (t.world != null && !t.world.equals(viewer.getWorld())) {
             return "";
         }
@@ -1289,7 +1364,7 @@ public class QQExpansion extends PlaceholderExpansion {
 
     /**
      * Цель дистанции: «x,y,z[,мир]» или «территория[_игрок]».
-     * valid=false — не распознали (неверные координаты/региона нет).
+     * valid=false - не распознали (неверные координаты/региона нет).
      */
     private DistTarget resolveDistanceTarget(OfflinePlayer offline, String part) {
         if (part == null || part.isEmpty()) {
@@ -1421,7 +1496,7 @@ public class QQExpansion extends PlaceholderExpansion {
         final double x;
         final double y;
         final double z;
-        /** Мир цели (null — не важен, например координаты без мира). */
+        /** Мир цели (null - не важен, например координаты без мира). */
         final World world;
         /** не-null, если указан конкретный игрок (он и «наблюдатель» дистанции). */
         final Player player;
@@ -1536,8 +1611,8 @@ public class QQExpansion extends PlaceholderExpansion {
         return r == null ? "" : plugin.wg().role(r, p).name();
     }
 
-    /** Регионы, где игрок владелец (или участник). Онлайн — в текущем мире,
-     *  офлайн — по всем загруженным мирам. У администратора владение = всё. */
+    /** Регионы, где игрок владелец (или участник). Онлайн - в текущем мире,
+     *  офлайн - по всем загруженным мирам. У администратора владение = всё. */
     private java.util.List<String> ownedOrMembered(OfflinePlayer offline, boolean wantOwned) {
         java.util.List<String> out = new java.util.ArrayList<>();
         UUID u = offline.getUniqueId();
@@ -1625,7 +1700,7 @@ public class QQExpansion extends PlaceholderExpansion {
         return n == null ? "" : String.valueOf(Math.round(dist2d(p.getLocation(), n)));
     }
 
-    /** Регионов в мире игрока в радиусе radius блоков (2D, 0 — только занимаемые). */
+    /** Регионов в мире игрока в радиусе radius блоков (2D, 0 - только занимаемые). */
     private int countNearby(OfflinePlayer offline, int radius) {
         if (!(offline instanceof Player p)) {
             return 0;
@@ -1664,7 +1739,7 @@ public class QQExpansion extends PlaceholderExpansion {
 
     /** Параметризованные raid-заполнители: world:region -> состояние рейда. */
     private String raidParam(OfflinePlayer offline, String rest) {
-        // пока не различаем мир/регион — отдаём глобальное состояние
+        // пока не различаем мир/регион - отдаём глобальное состояние
         if (!plugin.raid().active()) {
             return rest.equalsIgnoreCase("active") ? "no" : "";
         }
@@ -1726,7 +1801,7 @@ public class QQExpansion extends PlaceholderExpansion {
         return activeOn(w, r, saleWant);
     }
 
-    /** Активный оффер по региону (с учётом типа — продажа/аренда). */
+    /** Активный оффер по региону (с учётом типа - продажа/аренда). */
     private dev.qqregions.market.Offer activeOn(Resolved res, Boolean saleWant) {
         if (res == null || res.world() == null) {
             return null;
@@ -1816,6 +1891,278 @@ public class QQExpansion extends PlaceholderExpansion {
             return plugin.selections().template(p).getChunks();
         }
         return 0;
+    }
+
+    // ============================================================
+    //  Distance-compat (dist_* -> qqregions_*) port
+    // ============================================================
+
+    private String distanceCompatCoords(OfflinePlayer viewer, String params) {
+        // Format: <player>,<world>,<x>,<y>,<z>[_error]
+        String raw = resolveNested(viewer, params);
+        String[] splitErr = splitTrailingError(raw);
+        String actual = splitErr[0];
+        String err = splitErr[1];
+        String[] parts = actual.split(",", 5);
+        if (parts.length != 5) {
+            return err != null ? err : null;
+        }
+        String targetPlayerName = parts[0].trim();
+        String worldName = parts[1].trim();
+        if (!isNumeric(parts[2]) || !isNumeric(parts[3]) || !isNumeric(parts[4])) {
+            return errOr(err, "Invalid coordinates");
+        }
+        Player targetPlayer = Bukkit.getPlayerExact(targetPlayerName);
+        if (targetPlayer == null) {
+            return errOr(err, "Player not found");
+        }
+        World world = Bukkit.getWorld(worldName);
+        if (world == null) {
+            return errOr(err, "World not found");
+        }
+        try {
+            double x = Double.parseDouble(parts[2].trim());
+            double y = Double.parseDouble(parts[3].trim());
+            double z = Double.parseDouble(parts[4].trim());
+            double distance = targetPlayer.getLocation().distance(new org.bukkit.Location(world, x, y, z));
+            debugDistance("coords", targetPlayerName + " -> " + worldName + "," + x + "," + y + "," + z + " = " + distance);
+            return formatDistanceValue(distance, plugin.config().distanceFormat());
+        } catch (Exception e) {
+            return errOr(err, "Error");
+        }
+    }
+
+    private String distanceCompatNearRegion(OfflinePlayer viewer, String rest) {
+        String raw = resolveNested(viewer, rest);
+        boolean wantName = raw.startsWith("name_");
+        String body = wantName ? raw.substring("name_".length()) : raw;
+        String[] splitErr = splitTrailingError(body);
+        String targetName = splitErr[0].trim();
+        String err = splitErr[1];
+        if (targetName.isEmpty()) {
+            return errOr(err, "Player name required");
+        }
+        Player target = Bukkit.getPlayerExact(targetName);
+        if (target == null) {
+            return errOr(err, "Player not found");
+        }
+        ProtectedRegion nearest = nearestOf(target);
+        if (nearest == null) {
+            return errOr(err, "No regions found");
+        }
+        if (wantName) {
+            debugDistance("nearregion_name", targetName + " -> " + nearest.getId());
+            return nearest.getId();
+        }
+        double d = dist2d(target.getLocation(), nearest);
+        debugDistance("nearregion", targetName + " -> " + nearest.getId() + " = " + d);
+        return formatDistanceValue(d, plugin.config().nearregionDistanceFormat());
+    }
+
+    private String distanceCompatOwnerMemberAmount(OfflinePlayer viewer, String rest, boolean owners) {
+        String raw = resolveNested(viewer, rest);
+        // Supports: <player> | <player>_<index> | <player>_<index>_<error> | <player>_<error>
+        // Parse from the right: optional error (non-numeric), optional index (numeric)
+        String errorMessage = null;
+        String work = raw;
+        int index = -1;
+        // try trailing error then index
+        int lastUnderscore = work.lastIndexOf('_');
+        if (lastUnderscore > 0) {
+            String tail = work.substring(lastUnderscore + 1);
+            if (!tail.isEmpty() && !isInteger(tail)) {
+                // could be error; check if before it there is an index
+                String before = work.substring(0, lastUnderscore);
+                int lu2 = before.lastIndexOf('_');
+                if (lu2 > 0 && isInteger(before.substring(lu2 + 1))) {
+                    index = Integer.parseInt(before.substring(lu2 + 1));
+                    errorMessage = tail;
+                    work = before.substring(0, lu2);
+                } else {
+                    errorMessage = tail;
+                    work = before;
+                }
+            } else if (isInteger(tail)) {
+                index = Integer.parseInt(tail);
+                work = work.substring(0, lastUnderscore);
+            }
+        }
+        String playerName = work.trim();
+        if (playerName.isEmpty()) {
+            return errOr(errorMessage, "Player name required");
+        }
+        OfflinePlayer target = resolveOfflineByName(playerName);
+        List<String> regions = ownedOrMembered(target, owners);
+        debugDistance(owners ? "owneramount" : "memberamount", playerName + " -> " + regions.size() + " idx=" + index);
+        if (index > 0) {
+            if (index <= regions.size()) {
+                return regions.get(index - 1);
+            }
+            return errorMessage != null ? errorMessage : "";
+        }
+        return String.valueOf(regions.size());
+    }
+
+    private String distanceCompatOwnedMembed(OfflinePlayer viewer, String rest, boolean owners) {
+        String raw = resolveNested(viewer, rest);
+        String[] splitErr = splitTrailingError(raw);
+        String playerName = splitErr[0].trim();
+        String err = splitErr[1];
+        if (playerName.isEmpty()) {
+            return errOr(err, "Player name required");
+        }
+        OfflinePlayer target = resolveOfflineByName(playerName);
+        List<String> regions = ownedOrMembered(target, owners);
+        String sep = owners ? plugin.config().ownedSeparator() : plugin.config().memberedSeparator();
+        debugDistance(owners ? "owned" : "membed", playerName + " -> " + regions);
+        return String.join(sep, regions);
+    }
+
+    private String distanceCompatConsistCreator(OfflinePlayer viewer, String rest, boolean creatorOnly) {
+        String raw = resolveNested(viewer, rest);
+        String[] partsFull = raw.split(",", 2);
+        if (partsFull.length < 2) {
+            String[] splitErr = splitTrailingError(raw);
+            return errOr(splitErr[1], "Player name and region name required");
+        }
+        String playerName = partsFull[0].trim();
+        String regionNameFull = partsFull[1].trim();
+        String err = null;
+        String regionName = regionNameFull;
+        // Try full name first (region names may contain '_', which Distance also uses as error separator).
+        ProtectedRegion region = findRegion(viewer, regionNameFull);
+        if (region == null) {
+            String[] splitErr = splitTrailingError(regionNameFull);
+            if (splitErr[1] != null) {
+                err = splitErr[1];
+                regionName = splitErr[0].trim();
+                region = findRegion(viewer, regionName);
+            }
+        }
+        if (regionName.isEmpty() || regionName.equalsIgnoreCase("__global__") || regionName.equalsIgnoreCase("global")) {
+            return "false";
+        }
+        if (region == null) {
+            return errOr(err, "Region not found: " + regionName);
+        }
+        OfflinePlayer target = resolveOfflineByName(playerName);
+        UUID uuid = target.getUniqueId();
+        boolean result;
+        if (creatorOnly) {
+            result = isOwnerOfRegion(region, uuid, playerName);
+        } else {
+            result = isOwnerOfRegion(region, uuid, playerName) || isMemberOfRegion(region, uuid, playerName);
+        }
+        debugDistance(creatorOnly ? "creator" : "consist", playerName + " in " + regionName + " = " + result);
+        return result ? "true" : "false";
+    }
+
+    private String distanceCompatRegionDistance(OfflinePlayer viewer, String rest) {
+        String raw = resolveNested(viewer, rest);
+        String[] splitErr = splitTrailingError(raw);
+        String regionName = splitErr[0].trim();
+        String err = splitErr[1];
+        if (regionName.isEmpty()) {
+            return errOr(err, "Region name required");
+        }
+        ProtectedRegion region = findRegion(viewer, regionName);
+        if (region == null) {
+            return errOr(err, "Region not found: " + regionName);
+        }
+        return distanceCompatRegionDistanceResolved(viewer, regionName, err, region);
+    }
+
+    private String distanceCompatRegionDistanceResolved(OfflinePlayer viewer, String regionName, String err, ProtectedRegion region) {
+        Player p = online(viewer);
+        if (p == null || !p.isOnline()) {
+            return errOr(err, "Player required");
+        }
+        World w = regionWorld(viewer, region);
+        if (w != null && !w.equals(p.getWorld())) {
+            return errOr(err, "Region not found: " + regionName);
+        }
+        double d = dist2d(p.getLocation(), region);
+        debugDistance("region", regionName + " -> " + d);
+        return formatDistanceValue(d, plugin.config().distanceFormat());
+    }
+
+    private static String[] splitTrailingError(String raw) {
+        if (raw == null) return new String[] {"", null};
+        int lastUnderscore = raw.lastIndexOf('_');
+        if (lastUnderscore > 0) {
+            String tail = raw.substring(lastUnderscore + 1);
+            if (!tail.isEmpty() && !isNumeric(tail)) {
+                return new String[] {raw.substring(0, lastUnderscore), tail};
+            }
+        }
+        return new String[] {raw, null};
+    }
+
+    private static String errOr(String err, String def) {
+        return err != null ? err : def;
+    }
+
+    private static boolean isNumeric(String str) {
+        if (str == null || str.isEmpty()) return false;
+        try {
+            Double.parseDouble(str);
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    private static boolean isInteger(String str) {
+        if (str == null || str.isEmpty()) return false;
+        for (int i = 0; i < str.length(); i++) {
+            if (!Character.isDigit(str.charAt(i))) return false;
+        }
+        return true;
+    }
+
+    private OfflinePlayer resolveOfflineByName(String name) {
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null) return online;
+        try {
+            return Bukkit.getOfflinePlayer(name);
+        } catch (Throwable t) {
+            return Bukkit.getOfflinePlayer(UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        }
+    }
+
+    private boolean isOwnerOfRegion(ProtectedRegion region, UUID uuid, String playerName) {
+        if (region == null) return false;
+        if (uuid != null && region.getOwners().contains(uuid)) return true;
+        return playerName != null && region.getOwners().contains(playerName);
+    }
+
+    private boolean isMemberOfRegion(ProtectedRegion region, UUID uuid, String playerName) {
+        if (region == null) return false;
+        if (uuid != null && region.getMembers().contains(uuid)) return true;
+        return playerName != null && region.getMembers().contains(playerName);
+    }
+
+    private String formatDistanceValue(double distance, String format) {
+        String f = format == null ? "chunks_blocks" : format.toLowerCase(Locale.ROOT).trim();
+        switch (f) {
+            case "blocks_decimal":
+                return String.format(Locale.US, "%.2f", distance);
+            case "blocks":
+                return String.valueOf((int) Math.round(distance));
+            case "chunks":
+                return String.valueOf((int) (distance / 16.0D));
+            case "chunks_blocks":
+            default:
+                int fullChunks = (int) (distance / 16.0D);
+                int remainingBlocks = (int) (distance % 16.0D);
+                return fullChunks + "." + remainingBlocks;
+        }
+    }
+
+    private void debugDistance(String kind, String msg) {
+        if (plugin != null && plugin.config() != null && plugin.config().distanceDebug()) {
+            plugin.getLogger().info("[QQRegions][distance:" + kind + "] " + msg);
+        }
     }
 
     private static String yesNo(boolean v) {

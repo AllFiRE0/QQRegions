@@ -19,14 +19,13 @@ import java.util.UUID;
 
 /**
  * Магазин флагов и расширений (меню flagshop/blocks, кнопки @shop-buy).
- * Настройки — shop.yml (цены флагов, пакеты территории «+блоки», пакеты
+ * Настройки - shop.yml (цены флагов, пакеты территории «+блоки», пакеты
  * регионов «+регионы» и пользовательские товары custom-items).
- * Покупки — data.yml, НА ИГРОКА НАВСЕГДА (действуют на все его регионы):
  * список флагов, купленные пакеты площади, число купленных пакетов
  * регионов и число покупок пользовательских товаров.
  *
  * Списание через экономику рынка (Vault, как и /region sell). Если Vault/
- * экономики нет — покупка отвечает "no-economy".
+ * экономики нет - покупка отвечает "no-economy".
  */
 public final class ShopManager {
 
@@ -39,12 +38,11 @@ public final class ShopManager {
      * @param material      материал кнопки (материал из shop.yml или по умолчанию)
      * @param amount        количество (блоки/регионы/выдача)
      * @param lore          кастомный лор (пользовательские товары)
-     * @param price         цена; 0/отрицательная — не продаётся
+     * @param price         цена; 0/отрицательная - не продаётся
      * @param maxPurchases  лимит покупок (<= 0 = безлимит/повторяемый)
-     * @param boughtDisplay RED_GLASS — красное стекло «Уже куплено», HIDE — скрыть
-     * @param priority      порядок кнопок в меню (меньше — раньше)
+     * @param boughtDisplay RED_GLASS - красное стекло «Уже куплено», HIDE - скрыть
+     * @param priority      порядок кнопок в меню (меньше - раньше)
      * @param commands      команды после покупки (без условий)
-     * @param conditions    условия срабатывания allow/deny команд (AND)
      * @param allowCmds     команды при выполненных условиях
      * @param denyCmds      команды при невыполненных условиях
      * @param alreadyIf     условия «товар уже есть» (AND). Проверяются ДО
@@ -157,7 +155,7 @@ public final class ShopManager {
         return products("custom");
     }
 
-    /** Все товары, отсортированные по priority (равные — по типу и id). */
+    /** Все товары, отсортированные по priority (равные - по типу и id). */
     public List<ShopProduct> allProducts() {
         List<ShopProduct> out = new ArrayList<>();
         out.addAll(areaPacks());
@@ -178,7 +176,7 @@ public final class ShopManager {
         };
     }
 
-    /** Товар по типу иде (`area`/`region`/`custom`); null — нет такого. */
+    /** Товар по типу иде (`area`/`region`/`custom`); null - нет такого. */
     public ShopProduct product(String kind, String id) {
         if (kind == null || id == null) {
             return null;
@@ -207,7 +205,7 @@ public List<ShopProduct> products(String kind) {
         return out;
     }
 
-    /** Секция shop.yml для типа товара (area/region/custom), null — нет такого. */
+    /** Секция shop.yml для типа товара (area/region/custom), null - нет такого. */
     private static String section(String kind) {
         return switch (kind == null ? "" : kind.toLowerCase(Locale.ROOT)) {
             case "area" -> "area-packs";
@@ -225,8 +223,8 @@ public List<ShopProduct> products(String kind) {
 
     private ShopProduct readProduct(String section, String id) {
         String base = section + "." + id + ".";
-        // kind — по имени СЕКЦИИ shop.yml (getKeys(false)→"area-packs"/"region-packs"
-        // и т.п.), а не по короткому типу: было "region".equals(section) — никогда
+        // kind - по имени СЕКЦИИ shop.yml (getKeys(false)→"area-packs"/"region-packs"
+        // и т.п.), а не по короткому типу: было "region".equals(section) - никогда
         // не совпадало, и ВСЕ пакеты получали kind="custom" (баг «Покупка не
         // найдена» у пакетов + неверные дефолты материала и max-purchases).
         String kind = "region-packs".equals(section) ? "region"
@@ -261,11 +259,9 @@ public List<ShopProduct> products(String kind) {
                 alreadyCmds == null || alreadyCmds.isEmpty() ? null : alreadyCmds);
     }
 
-    /** Условия «товар уже есть» (AND). Если заданы и все истинны — покупка
-     *  отменяется ДО списания денег и записи в data.yml.
+    /** Условия «товар уже есть» (AND). Если заданы и все истинны - покупка
      *
      *  <p>Для совместимости со старой схемой, где уже-купленное проверялось
-     *  через {@code conditions} + allow-cmds/deny-cmds, при отсутствии
      *  {@code already-if} используются {@code conditions}. Флаги это не
      *  затрагивает: они покупаются через {@link #buyFlag}, а не здесь.</p>
      */
@@ -403,7 +399,7 @@ public List<ShopProduct> products(String kind) {
         ShopProduct p = product(kind, id);
         if (p == null) {
             plugin.getLogger().warning("shop-buy: PACK kind=" + kind + " id=\"" + id
-                    + "\" НЕ найден в shop.yml (секция " + productsSection(kind) + ") — "
+                    + "\" НЕ найден в shop.yml (секция " + productsSection(kind) + ") - "
                     + "кнопка устарела или товар удалён из конфига");
             return "not-found";
         }
@@ -415,8 +411,7 @@ public List<ShopProduct> products(String kind) {
                     + ") не продаётся: цена " + p.price() + " (нет price: в shop.yml или 0)");
             return "not-found";
         }
-        // Проверка «уже есть» — ДО списания денег. Если истинна, покупка
-        // отменяется: ни денег, ни записи в data.yml, ни max-purchases.
+        // Проверка «уже есть» - ДО списания денег. Если истинна, покупка
         if (alreadyOwned(Bukkit.getPlayer(uuid), p)) {
             return "already";
         }

@@ -34,7 +34,7 @@ public final class SelectStatus {
     }
 
     /** Пересекает ли выделение хоть один существующий регион, т.е. заблокирует
-     *  ли это создание. Обход — только qqregions.admin/op, ровно как в
+     *  ли это создание. Обход - только qqregions.admin/op, ровно как в
      *  Wg#create: bypass.selection-limits снимает лимиты блоков, но НЕ
      *  разрешает создание поверх чужих/своих регионов. */
     public static boolean conflict(QQRegions plugin, Player p, Selection sel) {
@@ -74,7 +74,7 @@ public final class SelectStatus {
             text = bo.normalText;
         }
         String percent = mx <= 0 ? "100" : String.valueOf(Math.min(100L, cur * 100 / mx));
-        // {value-color} — цвет перед {current}: &f в норме, красный при лимите.
+        // {value-color} - цвет перед {current}: &f в норме, красный при лимите.
         String valueColor = full(plugin, p, sel)
                 ? plugin.lang().get("select-status.value-full")
                 : bo.valueColor;
@@ -99,7 +99,7 @@ public final class SelectStatus {
     }
 
     /** Регионы, которые РЕАЛЬНО блокируют создание и пересекают выделение:
-     *  свои, регионы с участием игрока и чужие — без разницы (см. Wg#create).
+     *  свои, регионы с участием игрока и чужие - без разницы (см. Wg#create).
      *  Для админа создание не блокируется (см. {@link #conflict}), но список
      *  всё равно показывается: красная подсветка конфликтов работает и ему. */
     public static List<ProtectedRegion> conflicting(QQRegions plugin, Selection sel) {

@@ -11,9 +11,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Обёртка над JustTeams (мягкая зависимость, рефлексия — в pom.xml
+ * Обёртка над JustTeams (мягкая зависимость, рефлексия - в pom.xml
  * зависимость не добавляли, чтобы не зависеть от jitpack). Если плагин
- * не установлен/не отвечает — {@link #enabled()} возвращает false и рейд
+ * не установлен/не отвечает - {@link #enabled()} возвращает false и рейд
  * недоступен. Списание с банка клана сохраняется через
  * IDataStorage.updateTeamBalance + markTeamModified + publishCrossServerUpdate
  * (тот же путь, что использует сам JustTeams в TeamManager.deposit/withdraw).
@@ -152,7 +152,7 @@ public final class JustTeamsHook {
         return failReason;
     }
 
-    /** Клан игрока (сначала кэш, при пустом кэше — полный запрос). */
+    /** Клан игрока (сначала кэш, при пустом кэше - полный запрос). */
     public TeamRef team(UUID playerId) {
         if (!enabled() || playerId == null) {
             return null;
@@ -213,7 +213,7 @@ public final class JustTeamsHook {
         }
     }
 
-    /** Баланс банка клана (не требует проверок enabled — для расчёта процента). */
+    /** Баланс банка клана (не требует проверок enabled - для расчёта процента). */
     public double balanceRaw(TeamRef team) {
         if (team == null || mTeamGetBalance == null) {
             return 0;
@@ -221,7 +221,7 @@ public final class JustTeamsHook {
         return balance(team);
     }
 
-    /** Все члены клана (UUID) — по списку Team.getMembers(). */
+    /** Все члены клана (UUID) - по списку Team.getMembers(). */
     public List<UUID> memberUuids(TeamRef team) {
         List<UUID> out = new ArrayList<>();
         if (team == null || !enabled() || mTeamGetMembers == null) {

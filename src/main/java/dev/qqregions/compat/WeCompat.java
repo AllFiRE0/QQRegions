@@ -34,7 +34,7 @@ public final class WeCompat {
     private Boolean available;
     /** Когда последний раз проверяли доступность WorldEdit. */
     private long lastCheck;
-    /** Последнее импортированное выделение — чтобы не импортировать то же самое снова. */
+    /** Последнее импортированное выделение - чтобы не импортировать то же самое снова. */
     private final Map<UUID, String> lastImported = new HashMap<>();
 
     public WeCompat(QQRegions plugin) {
@@ -112,7 +112,7 @@ public final class WeCompat {
      * стал обычным ванильным (добыча/установка продолжают работать, но
      * WorldEdit больше не считает этот предмет своим инструментом).
      *
-     * @return true — инструмент был и отвязан; false — отвязывать нечего
+     * @return true - инструмент был и отвязан; false - отвязывать нечего
      *         либо WE не даёт этого сделать.
      */
     public boolean unbindTool(Player player, ItemStack item) {
@@ -150,12 +150,12 @@ public final class WeCompat {
 
     /**
      * Точки выделения WorldEdit (pos1/pos2) В ПОРЯДКЕ, в каком их ставили
-     * игрок (топориком //wand или командами //pos1|//pos2). null — выделения
+     * игрок (топориком //wand или командами //pos1|//pos2). null - выделения
      * нет, оно не кубоидное или WE недоступно.
      *
      * <p>Важно: {@code CuboidRegion.getPos1()/getPos2()} возвращают ИСХОДНЫЕ
      * точки (не min/max), поэтому «первый клик» админа становится первой
-     * точкой выделения QQRegions — так же, как при /rg select pos1|pos2.
+     * точкой выделения QQRegions - так же, как при /rg select pos1|pos2.
      */
     public BlockVector3[] points(Player player) {
         LocalSession s = session(player);
@@ -176,14 +176,14 @@ public final class WeCompat {
             }
             return new BlockVector3[]{p1, p2};
         } catch (Throwable t) {
-            // IncompleteRegionException и прочее — просто «выделения нет».
+            // IncompleteRegionException и прочее - просто «выделения нет».
             return null;
         }
     }
 
     /**
      * Текущее выделение игрока в WorldEdit как наш Selection
-     * (только кубоид — иначе границы неоднозначны). null, если выделения
+     * (только кубоид - иначе границы неоднозначны). null, если выделения
      * нет, оно не кубоидное или WE недоступен.
      */
     public Selection selection(Player player) {
@@ -194,7 +194,7 @@ public final class WeCompat {
         return new Selection(player.getWorld(), pts[0], pts[1]);
     }
 
-    /** Сигнатура выделения WorldEdit — для отслеживания изменений (tick-импорт). */
+    /** Сигнатура выделения WorldEdit - для отслеживания изменений (tick-импорт). */
     public String signature(Player player) {
         BlockVector3[] pts = points(player);
         if (pts == null) {
@@ -209,17 +209,17 @@ public final class WeCompat {
      * у нас то же выделение (и может создать регион через /rg create).
      *
      * <p>Импортируются ИСХОДНЫЕ точки WE (pos1/pos2), а не min/max: первый
-     * клик топором становится первой точкой выделения QQRegions — так же,
+     * клик топором становится первой точкой выделения QQRegions - так же,
      * как при /rg select pos1|pos2.
      *
      * <p>Пропускается, если у игрока идёт наша интерактивная сессия: там
-     * источник истины — наши кнопки, а не чужой топор.
+     * источник истины - наши кнопки, а не чужой топор.
      *
-     * @return true — выделение обновилось.
+     * @return true - выделение обновилось.
      */
     public boolean importIfChanged(Player player) {
         if (plugin.selections().session(player) != null) {
-            // Наша сессия владеет выделением — чужой инструмент не трогаем.
+            // Наша сессия владеет выделением - чужой инструмент не трогаем.
             // Сигнатуру запоминаем, чтобы после конца сессии старое выделение
             // WE не затерло то, что игрок выбрал в интерактивном режиме.
             lastImported.put(player.getUniqueId(), signature(player));
@@ -228,7 +228,7 @@ public final class WeCompat {
         String sig = signature(player);
         String prev = lastImported.get(player.getUniqueId());
         if (sig == null) {
-            // Выделения WE нет — забываем прошлый сигнал, чтобы следующее
+            // Выделения WE нет - забываем прошлый сигнал, чтобы следующее
             // появление выделения считалось изменением.
             if (prev != null) {
                 lastImported.remove(player.getUniqueId());
@@ -267,7 +267,7 @@ public final class WeCompat {
     /**
      * Записать наше выделение в WE-селекцию игрока (исходные pos1/pos2, порядок
      * точек сохраняется), чтобы sVis/WE не показывали устаревшую область.
-     * Сигнатуру запоминаем — наша же запись не импортируется обратно.
+     * Сигнатуру запоминаем - наша же запись не импортируется обратно.
      */
     public boolean push(Player player, Selection sel) {
         if (sel == null || !available()) {

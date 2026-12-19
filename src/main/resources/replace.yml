@@ -1,12 +1,12 @@
 # ============================================================
-#  QQRegions — replace.yml
+#  QQRegions - replace.yml
 #  Замена значений заполнителей WorldGuard / WGEFP на ваш текст,
 #  чтобы в меню плагина не появлялись голые yes/no или true/false.
 #
-#  Ключ — название заполнителя. Внутри — список вариантов:
+#  Ключ - название заполнителя. Внутри - список вариантов:
 #    placeholder: какое исходное значение заменить (без учёта регистра)
 #    replacement: на что заменить ('&'-цвета работают)
-#  Спецзначение placeholder: ELSE — замена по умолчанию, если ничего не совпало.
+#  Спецзначение placeholder: ELSE - замена по умолчанию, если ничего не совпало.
 # ============================================================
 
 config-version: 1
@@ -43,8 +43,8 @@ config-version: 1
 # Клик по кнопке группы ставит значение флага ДЛЯ этой группы
 # (эквивалент /rg flag -g <группа> <флаг> <значение>).
 # Переменная {value} в replacement = исходный ключ группы.
-# Переменные меню: {group-label} — перевод группы кнопки,
-# {flag-group-label} — перевод текущей группы флага.
+# Переменные меню: {group-label} - перевод группы кнопки,
+# {flag-group-label} - перевод текущей группы флага.
 flag-groups:
   - placeholder: 'all'
     replacement: 'все'
@@ -211,9 +211,9 @@ flag-names:
   - placeholder: 'console-command-on-exit'
     replacement: '&fконсольная команда при выходе'
   - placeholder: 'console-command-repeat'
-    replacement: '&fповтор команды (1–60с)'
+    replacement: '&fповтор команды (1-60с)'
   - placeholder: 'console-command-timer'
-    replacement: '&fтаймер команды (1–300с)'
+    replacement: '&fтаймер команды (1-300с)'
   - placeholder: 'chat-prefix'
     replacement: '&fпрефикс чата'
   - placeholder: 'chat-suffix'

@@ -1,5 +1,5 @@
 # ============================================================
-#  QQRegions — language file (English)
+#  QQRegions - language file (English)
 #  Format: key: "translation"
 #  Everything a player/admin/console sees is configured only here.
 #  Allowed: '&'-colors, '&#RRGGBB' and {placeholder} variables.
@@ -9,8 +9,8 @@
 #  (it resolves to the 'prefix' key value below).
 #
 #  '' (empty string) = message DISABLED: nothing is printed, not even an
-#  empty line (for commands/actions — nothing is executed).
-#  The value can start with 'actionbar:N!' — the text goes to the actionbar
+#  empty line (for commands/actions - nothing is executed).
+#  The value can start with 'actionbar:N!' - the text goes to the actionbar
 #  for N seconds (instead of chat; the plugin prefix is not added).
 # ============================================================
 
@@ -74,13 +74,13 @@ select:
   invalid-side: "{qqregions_prefix}&7Invalid side: &f{side}"
   interactive-on: "{qqregions_prefix}&7Selection mode enabled."
   # Empty = message disabled (does not spam on every click/point change).
-  # To enable — uncomment the line below and write your own text.
+  # To enable - uncomment the line below and write your own text.
   interactive-select-mode: ""
   #interactive-select-mode: "{qqregions_prefix}&7Selection mode. Active point: &f{point}&7."
   interactive-help: "&#bd8c8c take a look at the button names and descriptions!"
-  #interactive-help: "&7&6RMB&8&6LMB — (&fcreate&7, &fpoint 1&7, &fpoint 2&7, &fselect&7, &freset&7, &fcancel&7)."
+  #interactive-help: "&7&6RMB&8&6LMB - (&fcreate&7, &fpoint 1&7, &fpoint 2&7, &fselect&7, &freset&7, &fcancel&7)."
   interactive-off: "{qqregions_prefix}&7Selection mode disabled."
-  interactive-on-fail: "{qqregions_prefix}&7Failed to save inventory — editing cancelled."
+  interactive-on-fail: "{qqregions_prefix}&7Failed to save inventory - editing cancelled."
   inventory-restored: "{qqregions_prefix}&7Inventory restored after an unexpected exit."
   command-blocked: "{qqregions_prefix}&7The command &f{cmd}&7 is forbidden now, exit the territory editing mode."
   confirmed: "{qqregions_prefix}&7Area selected: &f{blocks} &7blocks."
@@ -93,58 +93,58 @@ select:
     - "&7English letters, digits, &f_ &7and &f-&7,"
     - "&7from &f3 &7to &f32 &7characters."
     - ""
-    - "&6LMB&8/&6RMB &7— enter the name in chat."
+    - "&6LMB&8/&6RMB &7- enter the name in chat."
   button-point-1: "#b34b00Set the first point"
   button-point-1-lore:
     - "#b34b00Set point 1 (upper)."
     - ""
-    - "&7Orange button — the upper border."
+    - "&7Orange button - the upper border."
     - ""
     - "&7The block aimed at is used (up to &f1000 &7blocks),"
-    - "&7otherwise — the player position."
+    - "&7otherwise - the player position."
     - ""
-    - "&6LMB&8/&6RMB &7with the button in hand — set."
+    - "&6LMB&8/&6RMB &7with the button in hand - set."
   button-point-2: "#004d1fSet the second point"
   button-point-2-lore:
     - "#004d1fSets point 2 (lower)."
     - ""
-    - "&7Green button — the lower border."
+    - "&7Green button - the lower border."
     - ""
     - "&7The block aimed at is used (up to &f1000 &7blocks),"
-    - "&7otherwise — the player position."
+    - "&7otherwise - the player position."
     - ""
-    - "&6LMB&8/&6RMB &7with the button in hand — set."
+    - "&6LMB&8/&6RMB &7with the button in hand - set."
   button-point: "<gradient:#ffa500:#ff6a00>Points (LMB = 1, RMB = 2)</gradient>"
   button-point-lore:
     - "&7One button for both points, like &f//hpos1|2&7:"
-    - "&6LMB &7— &6point 1&7, &6RMB &7— &2point 2&7."
+    - "&6LMB &7- &6point 1&7, &6RMB &7- &2point 2&7."
     - ""
     - "&7The block aimed at is used (up to &f1000 &7blocks),"
-    - "&7otherwise — the player position."
+    - "&7otherwise - the player position."
     - ""
-    - "&6LMB&8/&6RMB &7— set."
+    - "&6LMB&8/&6RMB &7- set."
   button-axe: "<gradient:#b4785a:#7a4a33>Axe (//pos1|2)</gradient>"
   button-axe-lore:
     - "&7Axe like in WorldGuard:"
-    - "&6LMB &7— &6point 1&7, &6RMB &7— &2point 2&7."
+    - "&6LMB &7- &6point 1&7, &6RMB &7- &2point 2&7."
     - ""
     - "&7The point is set on the block"
     - "&7you clicked (the block next to the player)."
     - ""
-    - "&6Click &7on a block — set."
+    - "&6Click &7on a block - set."
   button-select: "<gradient:#ffe600:#ffb300>Select with the mouse wheel</gradient>"
   button-select-lore:
     - "&7Select an area for the territory using"
     - "&7the mouse wheel or keys &f4&8/&f6."
     - ""
-    - "&6LMB &7with an empty hand — switch the point"
+    - "&6LMB &7with an empty hand - switch the point"
     - "&7to &61 &7or &22&7."
-    - "&cShift &8+ &6LMB &7— confirm the"
+    - "&cShift &8+ &6LMB &7- confirm the"
     - "&7selection of both points and move on"
     - "&7to entering the name or cancelling."
     - ""
-    - "&6Orange point &7— the upper point"
-    - "&2Green &7— the lower point"
+    - "&6Orange point &7- the upper point"
+    - "&2Green &7- the lower point"
     - ""
     - "&8Look in the desired direction and move"
     - "&8the selected point with the mouse wheel"
@@ -152,35 +152,35 @@ select:
   button-reset-lore:
     - "&7Reset the selected area."
     - ""
-    - "&6LMB&8/&6RMB &7— reset."
+    - "&6LMB&8/&6RMB &7- reset."
   button-cancel: "<gradient:#ff5555:#ff0000>Cancel</gradient>"
   button-cancel-lore:
     - "&7Exit the selection mode"
     - "&7and return the inventory."
     - ""
-    - "&6LMB&8/&6RMB &7— exit."
+    - "&6LMB&8/&6RMB &7- exit."
   point-pane-1: "#b34b00Point 1"
   point-pane-2: "#004d1fPoint 2"
   point-pane-1-lore:
     - "&7Active point: #b34b00point 1&7."
     - ""
-    - "&6Mouse wheel &7— move the point"
-    - "&cShift &8+ &6LMB &7— finish."
+    - "&6Mouse wheel &7- move the point"
+    - "&cShift &8+ &6LMB &7- finish."
     - "&6LMB &7to switch to #004d1fpoint 2&7."
   point-pane-2-lore:
     - "&7Active point: #004d1fpoint 2&7."
     - ""
-    - "&6Mouse wheel &7— move the point"
-    - "&cShift &8+ &6LMB &7— finish."
+    - "&6Mouse wheel &7- move the point"
+    - "&cShift &8+ &6LMB &7- finish."
     - "&6LMB &7to switch to #b34b00point 1&7."
-  view-set: "{qqregions_prefix}&7Viewing the selection of player #b3b07d{target}&7. &6LMB/&6RMB — switch, wheel — move."
+  view-set: "{qqregions_prefix}&7Viewing the selection of player #b3b07d{target}&7. &6LMB/&6RMB - switch, wheel - move."
   view-offline: "{qqregions_prefix}&7Player #b3b07d{target} &7is not online."
   view-self: "{qqregions_prefix}&7You cannot view your own selection."
   view-no-selection: "{qqregions_prefix}&7#b3b07d{target} &7has no active selection."
   view-off: "{qqregions_prefix}&7Selection viewing disabled."
 
 create:
-  prompt: "{qqregions_prefix}&7Enter the territory name in chat (&7cancel&7 — cancel):"
+  prompt: "{qqregions_prefix}&7Enter the territory name in chat (&7cancel&7 - cancel):"
   cancelled: "{qqregions_prefix}&7Name entry cancelled."
   invalid-name: "{qqregions_prefix}&8Invalid territory name. Allowed: &7{regex}"
   invalid-id: "{qqregions_prefix}&8The territory name contains invalid characters. Allowed: &7{charset}&8. English only."
@@ -244,7 +244,7 @@ visible:
   view-shown: "{qqregions_prefix}&7Viewing the highlighting of territory #59806f{region}&7."
   flag-set: "{qqregions_prefix}&7Flag &f{flag}&7 of territory #59806f{region} &7set: &f{value}"
   flag-fail: "{qqregions_prefix}&7Failed to set the highlighting flag."
-  not-owner: "{qqregions_prefix}&7You are not the owner of territory #59806f{region}&7 — the highlighting flag cannot be changed."
+  not-owner: "{qqregions_prefix}&7You are not the owner of territory #59806f{region}&7 - the highlighting flag cannot be changed."
   cleanup: "{qqregions_prefix}&7Removed orphan highlighting blocks: &f{count}&7."
 
 help:
@@ -290,11 +290,11 @@ help:
     - usage: "raid [territory]"
       desc: "Start a clan raid on a territory" # (JustTeams)
     - usage: "sell [nick] <amount> [territory]"
-      desc: "Sell a territory (no nick — public market listing)"
+      desc: "Sell a territory (no nick - public market listing)"
     - usage: "sell accept|decline|cancel|list <id>"
       desc: "Accept/decline/cancel/show sale deals"
     - usage: "rent [nick] <amount> <time> [territory]"
-      desc: "Rent out a territory (1m = 1 month; no nick — publicly)"
+      desc: "Rent out a territory (1m = 1 month; no nick - publicly)"
     - usage: "rent dur <minutes> [territory]"
       desc: "Validity period of a rental listing"
     - usage: "rent accept|decline|cancel|list <id>"
@@ -314,21 +314,21 @@ help:
 
 market:
   disabled: "{qqregions_prefix}&8The market is disabled in the config (market.enabled: false)."
-  economy-off: "{qqregions_prefix}&8Economy (Vault) is unavailable — the market is turned off."
+  economy-off: "{qqregions_prefix}&8Economy (Vault) is unavailable - the market is turned off."
   no-region: "{qqregions_prefix}&7You need to be inside a territory or specify a name."
-  sell-no-duration: "{qqregions_prefix}&7A sale has no duration — &f{sell-usage}&7. To rent out: &f{rent-usage}"
+  sell-no-duration: "{qqregions_prefix}&7A sale has no duration - &f{sell-usage}&7. To rent out: &f{rent-usage}"
   not-owner: "{qqregions_prefix}&7You are not the owner of territory #59806f{region}&8."
   bad-price: "{qqregions_prefix}&7Invalid or too small amount."
   bad-args: "{qqregions_prefix}&7Invalid amount or rental time."
   already-offer: "{qqregions_prefix}&7Territory #59806f{region} &7already has an active offer."
   not-found: "{qqregions_prefix}&7Offer not found."
-  sale-offer-made: "{qqregions_prefix}&7Sale offer for #59806f{region} &7sent to #b3b07d{target}&7 — they will see it in the market menu. Price: &f{price} {price-symbol}"
+  sale-offer-made: "{qqregions_prefix}&7Sale offer for #59806f{region} &7sent to #b3b07d{target}&7 - they will see it in the market menu. Price: &f{price} {price-symbol}"
   rent-offer-made: "{qqregions_prefix}&7Rent offer for #59806f{region} &7sent to #b3b07d{target}&7. Price: &f{price} {price-symbol}"
   sale-offer-sent: "{qqregions_prefix}&7You were offered to buy territory #59806f{region}&7 for &f{price} {price-symbol}&7. Initiator: #b3b07d{initiator}"
   rent-offer-sent: "{qqregions_prefix}&7You were offered to rent territory #59806f{region}&7 for &f{price} {price-symbol}&7 for &f{time}&7. Initiator: #b3b07d{initiator}"
-  offer-expired: "{qqregions_prefix}&7The offer for territory #59806f{region} &7has expired — the listing is now public."
-  offer-relisted: "{qqregions_prefix}&7The private offer for territory #59806f{region} &7has expired — the listing was re-published publicly at the same price."
-  offer-timeout-cancelled: "{qqregions_prefix}&7The private offer for territory #59806f{region} &7has expired — the listing was removed from the market."
+  offer-expired: "{qqregions_prefix}&7The offer for territory #59806f{region} &7has expired - the listing is now public."
+  offer-relisted: "{qqregions_prefix}&7The private offer for territory #59806f{region} &7has expired - the listing was re-published publicly at the same price."
+  offer-timeout-cancelled: "{qqregions_prefix}&7The private offer for territory #59806f{region} &7has expired - the listing was removed from the market."
   sale-listed: "{qqregions_prefix}&7Sale listing for #59806f{region} &7published on the market. Price: &f{price} {price-symbol}&7. Any player can buy."
   rent-listed: "{qqregions_prefix}&7Rent listing for #59806f{region} &7published on the market. Price: &f{price} {price-symbol}&7. Any player can rent."
   buy-ok: "{qqregions_prefix}&7Purchase of #59806f{region} &7complete: you are now the owner."
@@ -341,11 +341,11 @@ market:
   period-set: "{qqregions_prefix}&7Rent period for #59806f{region}&7: &f{time}&7."
   too-short: "{qqregions_prefix}&7The rent period is less than the minimum (&f1 &8hour)."
   too-long: "{qqregions_prefix}&8The rent period is greater than the maximum (&f1 &8year)."
-  rent-relisted: "{qqregions_prefix}&7Rent of #59806f{region} &7ended, auto-renewal is enabled — the listing is back on the market."
+  rent-relisted: "{qqregions_prefix}&7Rent of #59806f{region} &7ended, auto-renewal is enabled - the listing is back on the market."
   no-market: "{qqregions_prefix}&8The market is currently not working."
   list-line: "{qqregions_prefix}&7[{type}] #59806f{region} &8· &7{status} &8· &7{price} {price-symbol} &8· &7{who} &8· &f{id}"
   search-prompt: "&7Enter search text in chat (spaces do not matter):"
-  search-cancel: "&8Type &7off&8/&7cancel&8 — remove the search."
+  search-cancel: "&8Type &7off&8/&7cancel&8 - remove the search."
   search-set: "&7Search: &f{query}"
   search-off: "&7Search disabled."
   sort-set: "actionbar:3!&7Sorting: &f{mode}"
@@ -359,23 +359,23 @@ market:
   not-ready: "{qqregions_prefix}&8The offer has already been processed."
   not-you: "{qqregions_prefix}&8This offer is not addressed to you."
   no-money: "{qqregions_prefix}&7Not enough balance."
-  error-no-region: "{qqregions_prefix}&7The territory no longer exists — the offer was cancelled."
-  error-no-target: "{qqregions_prefix}&7Player not found — the offer was not created."
+  error-no-region: "{qqregions_prefix}&7The territory no longer exists - the offer was cancelled."
+  error-no-target: "{qqregions_prefix}&7Player not found - the offer was not created."
   sale-done-buyer: "{qqregions_prefix}&7You bought territory #59806f{region}&7 for &f{price} {price-symbol}&7."
   sale-done-seller: "{qqregions_prefix}&7Territory #59806f{region} &7sold for &f{price} {price-symbol}&7."
   rent-started-tenant: "{qqregions_prefix}&7You are renting territory #59806f{region}&7. Cost: &f{price} {price-symbol}"
   rent-started-owner: "{qqregions_prefix}&7Territory #59806f{region} &7is rented out. Payment: &f{price} {price-symbol}"
   rent-renew-tenant: "{qqregions_prefix}&7Payment for rent of #59806f{region}&7: &f{price} {price-symbol}"
   rent-renew-owner: "{qqregions_prefix}&7Payment for rent of #59806f{region}&7 received: &f{price} {price-symbol}"
-  rent-unpaid-tenant: "{qqregions_prefix}&7Not enough funds — rent of #59806f{region} &7terminated."
-  rent-unpaid-owner: "{qqregions_prefix}&7The tenant did not pay the rent for #59806f{region} &7— rent terminated."
+  rent-unpaid-tenant: "{qqregions_prefix}&7Not enough funds - rent of #59806f{region} &7terminated."
+  rent-unpaid-owner: "{qqregions_prefix}&7The tenant did not pay the rent for #59806f{region} &7- rent terminated."
   rent-ended: "{qqregions_prefix}&7The rent period of territory #59806f{region} &7has ended."
 
 # Market sign hologram (market.market-holo): ONE floating hologram near the
 # territory perimeter, flies around the borders following the player and always
-# faces them. Placeholders: {owner} — seller/owner nick, {price} — the number,
-# {price-symbol} — currency symbol, {nick} — buyer/tenant of a private offer,
-# {time} — rent period, {region}.
+# faces them. Placeholders: {owner} - seller/owner nick, {price} - the number,
+# {price-symbol} - currency symbol, {nick} - buyer/tenant of a private offer,
+# {time} - rent period, {region}.
 market-holo:
   sale: "#b3b07d{owner}&7 sells for &f{price} {price-symbol}"
   rent: "#b3b07d{owner}&7 rents out for &f{price} {price-symbol} &8for &f{time}"
@@ -413,7 +413,7 @@ menu:
   gps-bad-time: "{qqregions_prefix}&8Invalid time &f{time}&8. Examples: 30s, 5m, 2h, 1d, 1w."
   gps-bad-color: "{qqregions_prefix}&8Invalid color &f{color}&8. Examples: -c:#55FF55, -c:AQUA."
   gps-not-yours: "{qqregions_prefix}&8Region &f{region}&8 is not yours: GPS works only for your own regions."
-  gps-other-world: "{qqregions_prefix}&8Region &f{region}&8 is in another world (&f{world}&8) — GPS does not work across worlds."
+  gps-other-world: "{qqregions_prefix}&8Region &f{region}&8 is in another world (&f{world}&8) - GPS does not work across worlds."
   offer-not-found: "{qqregions_prefix}&7Offer not found."
   offer-accepted: "{qqregions_prefix}&7Accepted: #59806f{region}"
   offer-declined: "{qqregions_prefix}&7Declined: #59806f{region}"
@@ -431,7 +431,7 @@ menu:
     period: "&7rent period"
   # 'Not set' for an empty flag value (flags menu).
   value-not-set: "&7not set"
-  # Flag group markers in the '&6RMB — change group' lore.
+  # Flag group markers in the '&6RMB - change group' lore.
   group-check: "&7✓ "
   group-bullet: "&8• &7"
   dialog-search-market-title: "&7Market search"
@@ -472,14 +472,14 @@ menu:
   lore-market-autorent-on: "&7on"
   lore-market-autorent-off: "&7off"
   # Action hints (the 'All listings' tab).
-  lore-market-click: "&6LMB &7— buy/rent"
-  lore-market-mine: "&7My listing" #• &7&6LMB — teleport to the territory
+  lore-market-click: "&6LMB &7- buy/rent"
+  lore-market-mine: "&7My listing" #• &7&6LMB - teleport to the territory
   lore-market-mine-no-tp: "&7My listing"
   # Action hints (the 'My listings' tab).
-  lore-market-mine-hint-autorent: "&6LMB &7— toggle auto-renewal"
-  lore-market-mine-hint-cancel: "&6RMB &7— cancel the listing"
-  lore-market-mine-hint-listdur: "&fShift &8+ &6LMB &7— listing duration"
-  lore-market-mine-hint-period: "&fShift &8+ &6RMB &7— rent period"
+  lore-market-mine-hint-autorent: "&6LMB &7- toggle auto-renewal"
+  lore-market-mine-hint-cancel: "&6RMB &7- cancel the listing"
+  lore-market-mine-hint-listdur: "&fShift &8+ &6LMB &7- listing duration"
+  lore-market-mine-hint-period: "&fShift &8+ &6RMB &7- rent period"
   # Market tab button: the name of the menu we SWITCH TO.
   market-tab-mine: "&6My listings"
   market-tab-all: "&6All listings"
@@ -501,7 +501,7 @@ menu:
   market-period-chat: "&7Enter the rent period in chat (e.g. &f1m&7 = minute, &f1h&7 = hour, &f1d&7 = day, &f1w&7 = week, &f1mo&7 = month, &f1y&7 = year):"
   # Time units for lore/placeholders (adjust to your format, e.g. 1d / 1 day).
   # {n} is replaced with the number.
-  time-empty: "&7—"
+  time-empty: "&7-"
   limit-inf: "&f∞"
   time-join: ", "
   time-sec: "{n} sec"
@@ -510,7 +510,7 @@ menu:
   time-day: "{n} d"
   time-month: "{n} mo"
   time-year: "{n} yr"
-  # Short units for compact duration display ('7d 3h') — menu.action
+  # Short units for compact duration display ('7d 3h') - menu.action
   # prompts and market holograms.
   time-short-day: "d"
   time-short-hour: "h"
@@ -533,12 +533,12 @@ menu:
   back-label.help: "&7to help"
   back-label.none: "&7back"
   lore-flag-shop-hint: "&7After purchase it will appear in the flags menu"
-  lore-buy: "&6LMB &7— buy"
+  lore-buy: "&6LMB &7- buy"
   lore-pack-area: "&7Increases the selection by &f{pack-amount}&7 blocks"
   lore-pack-region: "&7Adds &f{pack-amount}&7 to the territory limit"
   lore-pack-repeatable: "&7Price: &f{price} {price-symbol} &8(repeatable)"
   # --- 'My territory' button in the main menu ---
-  main-myregion-here: "&7Manage the territory" # — you are currently inside a territory
+  main-myregion-here: "&7Manage the territory" # - you are currently inside a territory
   main-myregion-pick: "&7Open the territory menu"
   # --- Player search (playersearch) ---
   ps-role-owner: "&eOwner"
@@ -554,7 +554,7 @@ menu:
   ps-line-manage: "&7Click to manage"
   ps-line-delete: "&7Click to delete"
   # Hint when entering a nick in the player search menu.
-  player-search-prompt: "&7Enter a player nick (or part of it) in chat — the list will be filtered:"
+  player-search-prompt: "&7Enter a player nick (or part of it) in chat - the list will be filtered:"
   ps-sort-changed: "actionbar:3!&7Sorting: &f{sort}"
   ps-sort-az: "By name: &fA&8-&7Z"
   ps-sort-za: "By name: &7Z&8-&fA"
@@ -585,8 +585,8 @@ menu:
   rp-people-line: "&7Players: &f{rp-people}"
   rp-area-line: "&7Area: &f{rp-area} &7m²"
   rp-dist-line: "&7Distance: &f{rp-dist} &7blocks"
-  rp-dist-none: "&7—"
-  rp-click: "&6LMB &7— territory information"
+  rp-dist-none: "&7-"
+  rp-click: "&6LMB &7- territory information"
   # --- My territories (myregions, /region list) ---
   mr-sort-all: "All (owned first)"
   mr-sort-owned: "Owned only"
@@ -611,7 +611,7 @@ menu:
   flag-sort-changed: "actionbar:3!&7Flag sorting: &f{mode}"
   mr-role-line: "&7Role: &f{mr-role}"
   # --- Raid button in the info menu (empty value without clan data) ---
-  raid-empty: "&7—"
+  raid-empty: "&7-"
 
 shop:
   none-owned: "{qqregions_prefix}&7You have no purchased flags. Shop: &f/region market flags"
@@ -624,7 +624,7 @@ shop:
   limit: "{qqregions_prefix}&8You have exhausted the purchase limit for this item."
   no-money: "{qqregions_prefix}&8Not enough balance."
   not-found: "{qqregions_prefix}&8Purchase not found or not for sale."
-  no-economy: "{qqregions_prefix}&8Economy is unavailable — purchase is not possible."
+  no-economy: "{qqregions_prefix}&8Economy is unavailable - purchase is not possible."
   error: "{qqregions_prefix}&8Failed to complete the purchase."
   menu-disabled: "{qqregions_prefix}&8Shop menu is not configured."
 
@@ -649,7 +649,7 @@ raid:
     defender-online: "&8An owner or member of the territory is online."
 
 guard:
-  blocked: "{qqregions_prefix}&8The server is under heavy load — the action was cancelled. Try again later."
+  blocked: "{qqregions_prefix}&8The server is under heavy load - the action was cancelled. Try again later."
 
 select-status:
   # {value-color} of the bossbar/status when the selection hits the limit.

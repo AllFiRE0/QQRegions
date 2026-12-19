@@ -95,10 +95,10 @@ public class SelectionManager implements Listener {
     /**
      * Перед сменой режима/командой выделения: если прежние точки дальше
      * interactive.rebind-radius (по умолчанию 1000 блоков) от игрока или в
-     * другом мире — выделение сбрасывается ПОЛНОСТЬЮ (с подсветкой), иначе
+     * другом мире - выделение сбрасывается ПОЛНОСТЬЮ (с подсветкой), иначе
      * точки остаются и продолжают редактироваться новым режимом.
      *
-     * @return true — выделение было сброшено.
+     * @return true - выделение было сброшено.
      */
     public boolean dropIfFar(Player player) {
         Selection sel = selections.get(player.getUniqueId());
@@ -119,8 +119,8 @@ public class SelectionManager implements Listener {
             }
         }
         if (far) {
-            // Причина сброса: выделение/игрок ушли слишком далеко или в другой мир.
-            // Для активной /rg select это приведёт к потере визуала/точек и сообщению игроку.
+            // Reset reason: selection/player moved too far away or to another world.
+            // For active /rg select this drops visuals/points and notifies the player.
             plugin.dbg("selection dropped (far/other world): " + player.getName());
             resetBorders(player);
             plugin.lang().send(player, "select.dropped-far", "radius", String.valueOf(radius));
@@ -217,7 +217,7 @@ public class SelectionManager implements Listener {
         }
         InteractSession s = new InteractSession(plugin, player);
         if (!s.start()) {
-            // Инвентарь не удалось снять на диск — сессия не запускается,
+            // Инвентарь не удалось снять на диск - сессия не запускается,
             // чтобы игрок не остался без вещей при краше/рестарте сервера.
             return false;
         }
@@ -241,7 +241,7 @@ public class SelectionManager implements Listener {
         }
         // «Выход из сессии в обычный инвентарь» всегда сбрасывает выделение
         // и убирает подсветку (cancel, повторный /region select, смерть,
-        // урон, кик/бан, запрещённый мир — всё идёт через endSession).
+        // урон, кик/бан, запрещённый мир - всё идёт через endSession).
         reset(player);
     }
 
@@ -338,11 +338,11 @@ public class SelectionManager implements Listener {
     }
 
     public void tick() {
-        // В запрещённом мире сессия/выделение не живут (без скана регионов —
+        // В запрещённом мире сессия/выделение не живут (без скана регионов -
         // только проверка конфига).
         for (Player p : plugin.getServer().getOnlinePlayers()) {
             if (worldDisabledFor(p)) {
-                // Причина отмены: мир в disabled-worlds, у игрока нет bypass.
+                // Cancel reason: world is disabled and player has no bypass permission.
                 plugin.dbg("session reset: disabled world " + p.getWorld().getName() + " for " + p.getName());
                 endSession(p);
             }
@@ -409,7 +409,7 @@ public class SelectionManager implements Listener {
 
     /**
      * Немедленная перерисовка командной подсветки игрока (вызывается из команд
-     * /region select pos/point/max/chunk/expand/outset — не ждём тик тика плагина).
+     * /region select pos/point/max/chunk/expand/outset - не ждём тик тика плагина).
      */
     public void touch(Player player) {
         if (!plugin.config().commandSelectionView() || worldDisabledFor(player)) {
@@ -426,7 +426,7 @@ public class SelectionManager implements Listener {
     /**
      * Статус командных выделений (pos/point/max/chunk/expand/outset):
      * экшнбар + боссбар на show-seconds с обновлением каждые update-ticks.
-     * Интерактивную сессию не трогает — она рисует свой бар сама.
+     * Интерактивную сессию не трогает - она рисует свой бар сама.
      */
     private void renderCommandStatus() {
         Config.SelectStatusOptions so = plugin.config().selectStatus();
@@ -539,7 +539,7 @@ public class SelectionManager implements Listener {
     /**
      * Вход на сервер: не показывать «зависшее» выделение/статус прошлой сессии.
      * Обычно всё уже снято в onQuit, но при пропущенном выходе (форс-кик,
-     * падение) карта могла сохранить запись — на входе чистим принудительно.
+     * падение) карта могла сохранить запись - на входе чистим принудительно.
      */
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
