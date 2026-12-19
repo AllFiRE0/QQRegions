@@ -24,22 +24,22 @@ import java.util.UUID;
  *
  * <p>Всё настраивается в {@code config.yml} → {@code gps}: тип, тексты,
  * цвета, стиль и сами символы стрелок. Направление считается по рысканью
- * игрока (8 секторов) — стрелка показывает, куда смотреть, чтобы идти к цели.
- * Цель — территория (ведёт к ближайшей точке её границы) или произвольная точка.
+ * игрока (8 секторов) - стрелка показывает, куда смотреть, чтобы идти к цели.
+ * Цель - территория (ведёт к ближайшей точке её границы) или произвольная точка.
  * Дистанция считается по горизонтали (X/Z): центр высокой территории по Y
  * обычно далеко от земли, и «прибытие» по 3D-расстоянию не наступило бы никогда.
- * Прибытие — в {@code gps.arrive-radius} блоках от цели (по умолчанию 16 = чанк).
+ * Прибытие - в {@code gps.arrive-radius} блоках от цели (по умолчанию 16 = чанк).
  *
  * <p>У GPS может быть таймер: по истечении GPS выключается сам.
  */
 public final class GpsManager implements Listener {
 
     private final QQRegions plugin;
-    /** Активные GPS: ключ — игрок, которому показываем навигацию. */
+    /** Активные GPS: ключ - игрок, которому показываем навигацию. */
     private final Map<UUID, Active> active = new HashMap<>();
     /** Счётчик тиков менеджера (онТик вызывается раз в 5 игровых тиков). */
     private int tickCounter = 0;
-    /** Создаётся лениво — только когда реально нужен LOCATOR (PacketEvents не трогаем). */
+    /** Создаётся лениво - только когда реально нужен LOCATOR (PacketEvents не трогаем). */
     private LocatorBridge locator;
 
     public GpsManager(QQRegions plugin) {
@@ -52,12 +52,12 @@ public final class GpsManager implements Listener {
     /**
      * Запустить GPS для игрока viewer на цель.
      *
-     * @param minX..maxZ     прямоугольник цели по горизонтали (территория — её границы,
-     *                       точка — minX==maxX, minZ==maxZ). GPS ведёт к ближайшей точке этого
+     * @param minX..maxZ     прямоугольник цели по горизонтали (территория - её границы,
+     *                       точка - minX==maxX, minZ==maxZ). GPS ведёт к ближайшей точке этого
      *                       прямоугольника, а «прибытие» наступает в {@code gps.arrive-radius}
-     *                       блоках от него (внутри территории — сразу).
-     * @param durationMillis сколько держать GPS (мс); {@code <= 0} — по умолчанию из
-     *                       конфига ({@code gps.default-duration}), а если и там 0 — без ограничения.
+     *                       блоках от него (внутри территории - сразу).
+     * @param durationMillis сколько держать GPS (мс); {@code <= 0} - по умолчанию из
+     *                       конфига ({@code gps.default-duration}), а если и там 0 - без ограничения.
      * @return true, если GPS запущен.
      */
     public boolean start(Player viewer, Player target, String name, World world,
@@ -69,9 +69,9 @@ public final class GpsManager implements Listener {
     }
 
     /**
-     * @param rgb цвет метки локатора 0xRRGGBB (-1 — из конфига)
-     * @param msg null — actionbar по настройкам; "" — принудительно включить стандартный текст;
-     *            иначе — свой текст actionbar
+     * @param rgb цвет метки локатора 0xRRGGBB (-1 - из конфига)
+     * @param msg null - actionbar по настройкам; "" - принудительно включить стандартный текст;
+     *            иначе - свой текст actionbar
      */
     public boolean start(Player viewer, Player target, String name, World world,
                          double x, double y, double z,
@@ -194,7 +194,7 @@ public final class GpsManager implements Listener {
         return active.containsKey(id);
     }
 
-    /** Уведомления о прибытии (actionbar / title / чат / боссбар) — по настройкам gps.arrived. */
+    /** Уведомления о прибытии (actionbar / title / чат / боссбар) - по настройкам gps.arrived. */
     private void notifyArrived(Player viewer, Active a) {
         Config.GpsOptions o = plugin.config().gps();
         try {
@@ -250,7 +250,7 @@ public final class GpsManager implements Listener {
             return;
         }
         Config.GpsOptions o = plugin.config().gps();
-        // onTick вызывается раз в 5 игровых тиков, update-ticks — в игровых тиках.
+        // onTick вызывается раз в 5 игровых тиков, update-ticks - в игровых тиках.
         tickCounter++;
         int every = Math.max(1, o.updateTicks / 5);
         boolean refresh = tickCounter % every == 0;
@@ -329,7 +329,7 @@ public final class GpsManager implements Listener {
         ph.put("z", String.valueOf(Math.round(a.z)));
         ph.put("player", viewer.getName());
         // Цвет из -c:<цвет> в виде &#RRGGBB (пусто, если не указан).
-        // {target}: имя территории, а для координат — символ из gps.coords-symbol.
+        // {target}: имя территории, а для координат - символ из gps.coords-symbol.
         ph.put("target", a.regionTarget ? (a.name == null ? "" : a.name) : o.coordsSymbol);
         ph.put("color", a.rgb >= 0 ? String.format("&#%06X", a.rgb) : "");
         ph.put("player_x", String.valueOf(viewer.getLocation().getBlockX()));
@@ -346,7 +346,6 @@ public final class GpsManager implements Listener {
     /**
      * Стрелка по направлению на цель (8 секторов по рысканью).
      * Рысканье Minecraft: 0° = юг (+Z), 90° = запад (−X), поэтому направление
-     * на цель — {@code atan2(-dx, dz)}; положительный относительный угол = цель справа.
      */
     private String arrow(Player viewer, Active a) {
         Config.GpsOptions o = plugin.config().gps();
@@ -399,8 +398,8 @@ public final class GpsManager implements Listener {
     }
 
     /**
-     * Горизонтальная дистанция (X/Z) до ближайшей точки цели: для территории —
-     * до её границы (внутри = 0), для точки — до самой точки.
+     * Горизонтальная дистанция (X/Z) до ближайшей точки цели: для территории -
+     * до её границы (внутри = 0), для точки - до самой точки.
      */
     private static double distance(Player p, Active a) {
         Location pl = p.getLocation();
@@ -492,7 +491,7 @@ public final class GpsManager implements Listener {
         final double x;
         final double y;
         final double z;
-        /** Прямоугольник цели по X/Z (точка — вырожденный прямоугольник). */
+        /** Прямоугольник цели по X/Z (точка - вырожденный прямоугольник). */
         final double minX;
         final double minZ;
         final double maxX;

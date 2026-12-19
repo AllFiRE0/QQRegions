@@ -36,7 +36,7 @@ import java.util.regex.Pattern;
  */
 public class Menu {
 
-    /** Имя файла меню (без .yml) — для навигации @back и истории переходов. */
+    /** Имя файла меню (без .yml) - для навигации @back и истории переходов. */
     private final String file;
     private final String title;
     private final int rows;
@@ -59,7 +59,7 @@ public class Menu {
     private final List<Integer> extraSlots = new ArrayList<>();
     private MenuItem navPrev;
     private MenuItem navNext;
-    /** Кнопка поиска в навигации (navigation.search) — например «Поиск флагов». */
+    /** Кнопка поиска в навигации (navigation.search) - например «Поиск флагов». */
     private MenuItem navSearch;
     /** Кнопка сортировки в навигации (navigation.sort). */
     private MenuItem navSort;
@@ -211,7 +211,7 @@ public class Menu {
 
     /** Итоговый заголовок окна (после {page}/{pages} и остальных подстановок).
      *  Используется и MenuManager для «мягкого» обновления: если заголовок
-     *  не менялся — содержимое обновляется на месте без переоткрытия окна. */
+     *  не менялся - содержимое обновляется на месте без переоткрытия окна. */
     public String titleString(QQRegions plugin, Player player, Map<String, String> ctx,
                               int page, int maxPages) {
         Map<String, String> titleCtx = new LinkedHashMap<>(ctx);
@@ -233,7 +233,7 @@ public class Menu {
      * прав независимо от настройки префикса шаблона (для совместимости и
      * чтобы админ, сменивший префикс в своих странах, не ломал права):
      *   <prefix><флаг>, qqregions.flags.use.<флаг> и legacy qqregions.flags.<флаг>.
-     * Если префикс пустой — флаги видны всем (legacy-поведение).
+     * Если префикс пустой - флаги видны всем (legacy-поведение).
      */
     public static boolean canSeeFlag(Player player, String prefix, String flag) {
         if (player == null) {
@@ -257,26 +257,26 @@ public class Menu {
     /** Полный доступ игрока к флагу: отдельное право (<prefix><флаг> или
      *  qqregions.flags.use.<флаг>/legacy qqregions.flags.<флаг>), админ/оп,
      *  либо группа-шаблон из config.yml flag-groups (право
-     *  qqregions.flags.group.<имя> — открывает пачку флагов). */
+     *  qqregions.flags.group.<имя> - открывает пачку флагов). */
     public static boolean canUseFlag(QQRegions plugin, Player player, String prefix, String flag) {
         return canSeeFlag(player, prefix, flag)
                 || flag != null && plugin.config().flagGroupAllows(player, flag);
     }
 
     /**
-     * Строит список кнопок флагов — ОДНА кнопка на флаг (устраняет дубли 5x).
+     * Строит список кнопок флагов - ОДНА кнопка на флаг (устраняет дубли 5x).
      * Кнопка показывает текущую группу флага; ЛКМ = переключить значение
      * (для текущей группы), ПКМ = сменить группу (см. MenuManager.onClick).
      *
-     * tpl       — шаблон динамической секции (dynamic-flags или purchased-flags);
-     * ownedOnly — только купленные игроком флаги (меню «Мои флаги»);
-     * owned     — id купленных флагов (нижний регистр), null = пусто.
+     * tpl       - шаблон динамической секции (dynamic-flags или purchased-flags);
+     * ownedOnly - только купленные игроком флаги (меню «Мои флаги»);
+     * owned     - id купленных флагов (нижний регистр), null = пусто.
      *
      * Фильтрация видимости для обычного шаблона (ownedOnly=false):
      *  флаг виден владельцу (куплен) ИЛИ если по правам шаблона
      *  (<flag-permission-prefix><флаг>) или через qqregions.flags.use.<флаг>/
      *  qqregions.flags.<флаг>; админ видит всё. whitelist теперь НЕ даёт
-     *  видимость — флаг показывает только разрешённый правами.
+     *  видимость - флаг показывает только разрешённый правами.
      */
     public List<MenuItem> flagItems(QQRegions plugin, Player player, Map<String, String> ctx,
                                     DynamicFlags tpl, boolean ownedOnly, Set<String> owned) {
@@ -310,7 +310,6 @@ public class Menu {
             }
             boolean state = flag instanceof StateFlag;
             // Флаги с ВВОДОМ значения (строковые, наборные, числовые,
-            // локация и т.п.): allow/deny у них бессмысленны — значение
             // вводит игрок в чат (как в /rg flag <флаг> <значение>).
             boolean input = !state && !(flag instanceof BooleanFlag);
 
@@ -371,7 +370,6 @@ public class Menu {
             String mat = tpl.materials.getOrDefault(id, tpl.material);
             List<String> states = state ? tpl.states : tpl.customStates;
             if (input) {
-                // Команда кнопки — ввод значения в чат (а не цикл allow/deny).
                 commands = List.of("@flag-input:" + id);
                 states = List.of();
                 if (lore == null) {
@@ -400,7 +398,6 @@ public class Menu {
 
     /**
      * Сортировка списка флагов: en (A-Z по английскому id), ru (А-Я по
-     * переводу из replace.yml), en-desc (Z-A), ru-desc (Я-А).
      */
     private static void sortFlags(QQRegions plugin, List<MenuItem> items, String mode) {
         if (items == null || items.size() < 2 || mode == null) {
@@ -440,7 +437,7 @@ public class Menu {
         return flagItems(plugin, player, ctx, purchased, true, owned);
     }
 
-    /** Список групп для lore «ПКМ — сменить группу»: по строке на группу,
+    /** Список групп для lore «ПКМ - сменить группу»: по строке на группу,
      * текущая отмечена галочкой. Многострочность разбивается в MenuItem.build. */
     private String groupsList(QQRegions plugin, DynamicFlags tpl, String currentGroup) {
         StringBuilder sb = new StringBuilder();
@@ -521,7 +518,7 @@ public class Menu {
             Integer slot = e.getKey();
             MenuItem mi = e.getValue();
             // кнопка рейда (команда @raid:start) видна только при включённом
-            // рейде в конфиге (raid.enabled) — иначе кнопка скрывается
+            // рейде в конфиге (raid.enabled) - иначе кнопка скрывается
             List<String> bcmds = mi.commands();
             boolean raidHidden = bcmds != null && bcmds.contains("@raid:start")
                     && !plugin.config().raid().enabled;
@@ -559,7 +556,7 @@ public class Menu {
         if (navNext != null && maxPages > 1 && page < maxPages - 1) {
             putNav(inv, size, navNext, 53, plugin, player, ctx, slotMap);
         }
-        // Поиск и сортировка (navigation.search / navigation.sort) — рисуются
+        // Поиск и сортировка (navigation.search / navigation.sort) - рисуются
         // всегда (в отличие от стрелок, которые зависят от страницы).
         if (navSearch != null) {
             putNav(inv, size, navSearch, 4, plugin, player, ctx, slotMap);
@@ -688,7 +685,7 @@ public class Menu {
         if (nav != null) {
             MenuItem prev = parseNav(nav, "prev", "@page:prev", null);
             MenuItem next = parseNav(nav, "next", "@page:next", null);
-            // Поиск/сортировка: команды берутся из YAML (commands), иначе —
+            // Поиск/сортировка: команды берутся из YAML (commands), иначе -
             // дефолтные псевдокоманды @flag-search / @flag-sort.
             MenuItem search = parseNav(nav, "search", "@flag-search", null);
             MenuItem sort = parseNav(nav, "sort", "@flag-sort", null);
@@ -720,7 +717,7 @@ public class Menu {
             slot = b.getInt("slot");
         }
         List<String> lore = b.getStringList("lore");
-        // Команды можно задать в YAML (commands) — иначе дефолтная псевдокоманда.
+        // Команды можно задать в YAML (commands) - иначе дефолтная псевдокоманда.
         List<String> commands = b.getStringList("commands");
         if (commands == null || commands.isEmpty()) {
             commands = List.of(action);
@@ -814,10 +811,9 @@ public class Menu {
                     materials.put(k, ms.getString(k, "STONE"));
                 }
             }
-            // states — цикл значений для StateFlag (ЛКМ вкл/выкл/по умолчанию);
-            // custom-states — цикл для НЕ-State флагов (Boolean/Set и т.п.).
+            // states - цикл значений для StateFlag (ЛКМ вкл/выкл/по умолчанию);
+            // custom-states - цикл для НЕ-State флагов (Boolean/Set и т.п.).
             // До сессии 20 yml-ключ states попадал в customStates, а StateFlag
-            // получал ЖЁСТКИЙ [allow, deny] — из-за чего default был недостижим.
             List<String> states = d.getStringList("states");
             if (states.isEmpty()) {
                 states = List.of("allow", "deny");
@@ -842,7 +838,6 @@ public class Menu {
      * Параметры списка участников в меню (как dynamic-flags, но по игрокам):
      *   slots, material/owner-material/member-material, name ({player}),
      *   lore (PAPI резолвится на КОНКРЕТНОГО игрока) и commands
-     *   (для владельца — @player-del:{player-id}:{role}; для остальных пусто).
      */
     public static class DynamicPlayers {
         public final boolean enabled;
@@ -905,11 +900,10 @@ public class Menu {
     /**
      * Секция dynamic-regions: для меню «Мои территории» позволяют задать
      * РАЗНОЕ содержимое кнопок для регионов-владений (owner) и регионов-участий
-     * (member) — материал, название, лор и команды. Если owner/member не заданы,
+     * (member) - материал, название, лор и команды. Если owner/member не заданы,
      * берётся под-секция default (общий запасной шаблон).
      *
      * Плейсхолдеры: {region} {world} {role} {player} {rp-world} {rp-type}
-     * {rp-people} {rp-area} {rp-dist} {mr-role} {owner-color} {member-color};
      * %PAPI% просмотрщика также резолвится.
      */
     public static class DynamicRegions {

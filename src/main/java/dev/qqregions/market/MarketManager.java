@@ -119,9 +119,9 @@ public final class MarketManager {
     // ---------- создание ----------
 
     /**
-     * Продажа региона. Без ника (<code>targetName</code> = null/пусто) —
+     * Продажа региона. Без ника (<code>targetName</code> = null/пусто) -
      * ПУБЛИЧНОЕ объявление: любой купит мгновенно через /region buy или
-     * кнопку рынка. С ником — приватное предложение (принимает покупатель).
+     * кнопку рынка. С ником - приватное предложение (принимает покупатель).
      * @return "ok" | "no-market" | "already" | "no-target"
      */
     public String createSale(Player initiator, String targetName, double price,
@@ -183,8 +183,8 @@ public final class MarketManager {
     }
 
     /**
-     * Аренда региона. Без ника — ПУБЛИЧНОЕ объявление (любой арендует
-     * мгновенно через /region tenant или кнопку рынка). С ником — приватное
+     * Аренда региона. Без ника - ПУБЛИЧНОЕ объявление (любой арендует
+     * мгновенно через /region tenant или кнопку рынка). С ником - приватное
      * предложение (принимает арендатор).
      * @return "ok" | "no-market" | "already" | "no-target"
      */
@@ -318,7 +318,6 @@ public final class MarketManager {
     }
 
     /** Задать срок АРЕНДЫ (минуты) для арендатора. Мин/макс из config.yml:
-     *  market.rent.min-duration-minutes (1 час) / market.rent.max-duration-days
      *  (1 год). @return "ok" | "not-you" | "not-rent" | "too-short" | "too-long" */
     public String setRentPeriod(Offer o, Player p, long minutes) {
         if (!isInitiator(o, p)) {
@@ -351,7 +350,7 @@ public final class MarketManager {
 
     /**
      * Принять (завершить) сделку по объявлению. Для публичного объявления
-     * принимает любой игрок, кроме продавца/владельца; для приватного —
+     * принимает любой игрок, кроме продавца/владельца; для приватного -
      * только адресат. @return код результата: ok / not-you / no-money / no-region
      */
     public String accept(Offer o, Player p) {
@@ -427,7 +426,7 @@ public final class MarketManager {
 
     /**
      * Инициатор больше не владелец региона (передал/продал/удалён из owners
-     * после создания объявления) — предложение устарело и снимается.
+     * после создания объявления) - предложение устарело и снимается.
      * Объявления, созданные админом для чужого региона, не проверяются.
      */
     private boolean staleOwner(Offer o, ProtectedRegion r, UUID initiator) {
@@ -442,7 +441,7 @@ public final class MarketManager {
 
     /**
      * Выплата полученной суммы продавцу/владельцу с учётом конфигурации:
-     * multiowner single — вся сумма инициатору; split — поровну всем
+     * multiowner single - вся сумма инициатору; split - поровну всем
      * владельцам региона. Комиссия сервера (market.commission) списывается
      * с получателя(ей): каждый получает price x (1-rate).
      */
@@ -483,7 +482,7 @@ public final class MarketManager {
     }
 
     /** Создатель отзывает объявление (приватеое или публичное); активную
-     *  аренду — прерывает (O_автовозврата не происходит). */
+     *  аренду - прерывает (O_автовозврата не происходит). */
     public String cancel(Offer o, Player p) {
         if (!isInitiator(o, p)) {
             return "not-you";
@@ -520,7 +519,7 @@ public final class MarketManager {
         return u.equals(o.owner);
     }
 
-    /** Создатель объявления (для SALE — продавец, для RENT — владелец). */
+    /** Создатель объявления (для SALE - продавец, для RENT - владелец). */
     private static UUID initiatorOf(Offer o) {
         return o.kind == Offer.Kind.SALE ? o.seller : o.owner;
     }
@@ -564,7 +563,7 @@ public final class MarketManager {
                 }
                 continue;
             }
-            // публичное объявление: вышел срок объявления — убрать с рынка
+            // публичное объявление: вышел срок объявления - убрать с рынка
             if (o.status == Offer.Status.ACTIVE && o.isPublicListing()
                     && o.listUntil > 0 && now >= o.listUntil) {
                 o.status = Offer.Status.CANCELLED;
@@ -573,8 +572,8 @@ public final class MarketManager {
                 continue;
             }
             // приватное предложение: контрагент не принял за offer-timeout.
-            // RELIST — перевыставить регион публично (цена/условия сохраняются);
-            // CANCEL — снять объявление с рынка. Владельцы региона не меняются.
+            // RELIST - перевыставить регион публично (цена/условия сохраняются);
+            // CANCEL - снять объявление с рынка. Владельцы региона не меняются.
             if (o.status == Offer.Status.PENDING && o.pendingUntil > 0
                     && now >= o.pendingUntil) {
                 UUID counterpart = o.kind == Offer.Kind.SALE ? o.buyer : o.tenant;
@@ -614,7 +613,7 @@ public final class MarketManager {
 
     /**
      * Завершить аренду: убрать доступ арендатору. При autoRent объявление
-     * снова выставляется в маркете (автовозврат); иначе — закрывается.
+     * снова выставляется в маркете (автовозврат); иначе - закрывается.
      */
     private void endRental(Offer o, boolean cancelled) {
         World w = Bukkit.getWorld(o.world);
@@ -780,7 +779,7 @@ public final class MarketManager {
         return u == null ? null : u.toString();
     }
 
-    /** Имя игрока для сообщений (по UUID; для незнакомых — короткий UUID). */
+    /** Имя игрока для сообщений (по UUID; для незнакомых - короткий UUID). */
     public String nameOf(UUID u) {
         if (u == null) {
             return "?";

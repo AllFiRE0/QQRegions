@@ -29,7 +29,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * Процесс: нападающие (члены ОДНОГО чужого клана) находятся в регионе, один
  * из них жмёт кнопку «Рейд» в info-меню (шаблон other). Стартовые условия:
- *   - все нападающие подростки — члены одного клана, клан чужой для региона;
+ *   - все нападающие подростки - члены одного клана, клан чужой для региона;
  *   - их количество >= min-attackers;
  *   - % ОНЛАЙН-членов клана, находящихся в регионе, >= online-percent;
  *   - регион не в blacklist / не banned / не на кулдауне;
@@ -37,7 +37,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * Фаза CAPTURING: зафиксированные нападающие должны ОСТАВАТЬСЯ в регионе.
  * Выход/дисконнект/смерть-телепорт любого, появление владельца/участника
- * региона (abort-on-owner-online) — РЕЙД СРЫВАЕТСЯ. По истечении
+ * региона (abort-on-owner-online) - РЕЙД СРЫВАЕТСЯ. По истечении
  * capture-time случайный нападающий становится «вором»: получает доступ
  * (wg.addPlayer owner=false) на thief-time секунд, затем права снимаются.
  * После этого регион уходит в кулдаун cooldown-time.
@@ -70,7 +70,7 @@ public final class RaidManager {
     private BossBar thiefBar;
     private NamespacedKey thiefBarKey;
 
-    /** Последняя списанная за рейд сумма (-1 — экономика не задействована). */
+    /** Последняя списанная за рейд сумма (-1 - экономика не задействована). */
     private double lastCharged = -1;
 
     private enum State { IDLE, CAPTURING, THIEF, COOLDOWN }
@@ -92,7 +92,7 @@ public final class RaidManager {
                 plugin.getLogger().warning("Рейд клана включён в config.yml, но хук JustTeams не подключён: "
                         + (teams.failReason().isEmpty()
                         ? "связаться с плагином не удалось" : teams.failReason())
-                        + ". Кнопка «Рейд» будет показывать статус клана «—». "
+                        + ". Кнопка «Рейд» будет показывать статус клана «-». "
                         + "Проверьте, что JustTeams установлен и загружен, затем /region reload.");
             }
         } else if (teams.enabled()) {
@@ -260,7 +260,7 @@ public final class RaidManager {
         for (UUID uid : List.copyOf(attackers)) {
             Player pl = Bukkit.getPlayer(uid);
             if (pl == null || !pl.isOnline() || !inRegion(w, r, pl)) {
-                // дисконнект или выход — рейд срывается
+                // дисконнект или выход - рейд срывается
                 notify(plugin.config().raid().notifyReset, ctx());
                 reset(true);
                 return;
@@ -397,7 +397,7 @@ public final class RaidManager {
     }
 
     /** Персональный боссбар таймера вора: виден только вору, полоса убывает
-     *  от полной к пустой за thief-time ({time} — в формате time-format). */
+     *  от полной к пустой за thief-time ({time} - в формате time-format). */
     private void showThiefBar() {
         Config.RaidOptions.RaidDisplay.ThiefBar tb = plugin.config().raid().display.thiefBar;
         if (tb == null || !tb.enabled || thief == null) {
@@ -488,7 +488,7 @@ public final class RaidManager {
         }
     }
 
-    /** Доля процента от суммы: < 1 — доля, >= 1 — проценты. */
+    /** Доля процента от суммы: < 1 - доля, >= 1 - проценты. */
     private static double fractionOf(int scale, double pct) {
         double p = pct >= 1 ? pct / 100.0 : pct;
         return Math.max(0, Math.min(1.0, p));
@@ -498,7 +498,7 @@ public final class RaidManager {
         return total * fractionOf(100, plugin.config().raid().economy.percent);
     }
 
-    /** Списать процент от ЛИЧНОГО баланса вора (Vault). Возвращает списанную сумму (-1 — не удалось). */
+    /** Списать процент от ЛИЧНОГО баланса вора (Vault). Возвращает списанную сумму (-1 - не удалось). */
     private double economyPlayerCharge(double pct) {
         if (!plugin.market().economy().enabled() || thief == null) {
             return -1;
@@ -630,7 +630,7 @@ public final class RaidManager {
                 "total", String.valueOf(attackers.size()),
                 "time", "0",
                 "percent", String.valueOf(percent(attackers.size(), onlineCount())),
-                "thief", thief == null ? "—" : nameOf(thief));
+                "thief", thief == null ? "-" : nameOf(thief));
     }
 
     private Map<String, String> ctxWith(String... kv) {

@@ -44,7 +44,7 @@ public class SelectCommand {
         }
         String sub0 = args[0].toLowerCase(Locale.ROOT);
         if (!sub0.equals("view")) {
-            // Прежние точки дальше радиуса перепривязки — сброс границ целиком.
+            // Прежние точки дальше радиуса перепривязки - сброс границ целиком.
             plugin.selections().dropIfFar(p);
         }
         switch (sub0) {
@@ -198,7 +198,7 @@ public class SelectCommand {
                 BlockVector3.at(minX + wide - 1, minY + band - 1, minZ + wide - 1));
         sel = mgr.clampToWorld(sel);
         if (mgr.overLimit(p, sel)) {
-            // даже при band=1 не влезает — упираемся в max-blocks
+            // даже при band=1 не влезает - упираемся в max-blocks
             send(p, "select.over-limit", "current", RegionCommand.fmt(sel.volume()),
                     "max", RegionCommand.fmt(mgr.isBypassed(p) ? Long.MAX_VALUE : mgr.effectiveMaxBlocks(p)));
             return;
@@ -351,7 +351,7 @@ public class SelectCommand {
     private void startInteractive(Player p) {
         SelectionManager mgr = plugin.selections();
         if (!mgr.startSession(p)) {
-            // сессия уже была активна — выключаем
+            // сессия уже была активна - выключаем
             mgr.endSession(p);
             send(p, "select.interactive-off");
             return;

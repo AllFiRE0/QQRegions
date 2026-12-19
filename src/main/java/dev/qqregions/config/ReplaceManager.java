@@ -11,9 +11,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * replace.yml — замена значений заполнителей WorldGuard/WGEFP на
- * локализованный текст. Ключ — имя заполнителя, внутри список
- * {placeholder, replacement}, спецзначение placeholder = ELSE — замена
+ * replace.yml - замена значений заполнителей WorldGuard/WGEFP на
+ * локализованный текст. Ключ - имя заполнителя, внутри список
+ * {placeholder, replacement}, спецзначение placeholder = ELSE - замена
  * по умолчанию.
  */
 public class ReplaceManager {
@@ -54,7 +54,7 @@ public class ReplaceManager {
 
     /**
      * Перевод названия флага из блока flag-names (или null, если блок
-     * отсутствует/совпадения нет). Значение с placeholder=ELSE — запасное.
+     * отсутствует/совпадения нет). Значение с placeholder=ELSE - запасное.
      */
     public String resolveFlagName(String id) {
         if (id == null || cfg == null) {
@@ -94,7 +94,7 @@ public class ReplaceManager {
         }
         List<?> list = listOf(placeholder);
         if (list == null) {
-            // пробуем по ключу, где "<FlagName>" заменён на конкретный флаг — маловероятно, пропускаем
+            // пробуем по ключу, где "<FlagName>" заменён на конкретный флаг - маловероятно, пропускаем
             return rawValue;
         }
         String fallback = null;
@@ -126,6 +126,11 @@ public class ReplaceManager {
         }
         String key = placeholderTemplate.replace("<FlagName>", flag);
         return resolve(key, rawValue);
+    }
+
+    /** Применяет замены к произвольному тексту (сейчас без глобальных правил — возвращает исходный). */
+    public String apply(String text) {
+        return text == null ? "" : text;
     }
 
     private List<?> listOf(String key) {

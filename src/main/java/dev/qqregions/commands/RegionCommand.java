@@ -36,7 +36,7 @@ public class RegionCommand {
 
     public boolean execute(CommandSender sender, String label, String[] args) {
         if (args.length == 0) {
-            // /region без аргументов — главное меню территорий (меню, а не справка).
+            // /region без аргументов - главное меню территорий (меню, а не справка).
             if (sender instanceof Player p) {
                 if (plugin.menus().openMain(p)) {
                     return true;
@@ -106,7 +106,7 @@ public class RegionCommand {
                 return true;
             case "open":
                 // Служебная, НЕ рекламируемая команда: /rg open <shop|market> [игрок] -s.
-                // Намеренно НЕ в SUBCOMMANDS/help/tab-complete — см. doOpenSilent().
+                // Намеренно НЕ в SUBCOMMANDS/help/tab-complete - см. doOpenSilent().
                 doOpenSilent(sender, args);
                 return true;
             default:
@@ -180,7 +180,7 @@ public class RegionCommand {
             return;
         }
         String name = args[1];
-        // Своё выделение, иначе — импорт из WorldEdit/FAWE (топарь //wand),
+        // Своё выделение, иначе - импорт из WorldEdit/FAWE (топарь //wand),
         // чтобы /rg create работал и с чужим инструментом.
         Selection sel = plugin.toolGuard() != null
                 ? plugin.toolGuard().selectionFor(p)
@@ -288,7 +288,7 @@ public class RegionCommand {
 
     // ---------- list ----------
 
-    /** /region list — меню «Мои территории»: регионы всех миров, где игрок
+    /** /region list - меню «Мои территории»: регионы всех миров, где игрок
      *  владелец или участник (кнопки с подсветкой по роли). */
     private void doList(CommandSender sender) {
         if (requirePlayer(sender)) {
@@ -394,7 +394,7 @@ public class RegionCommand {
      *   - вариант с игроком требует qqregions.gps.other (или qqregions.admin);
      *   - время: 30s, 5m, 2h, 1d, 1w (можно сочетать: 1h30m); без него берётся
      *     gps.default-duration из config.yml;
-     *   - -s — тихий режим (без сообщений в чат) - для скриптов;
+     *   - -s - тихий режим (без сообщений в чат) - для скриптов;
      *   - GPS ведёт к ближайшей точке границы территории (или к указанной точке)
      *     и считается завершённым в gps.arrive-radius блоках от неё (по умолчанию 16).
      * Консоль может выполнять только вариант с игроком.
@@ -528,7 +528,7 @@ public class RegionCommand {
         double maxX;
         double maxZ;
         if (regionName != null) {
-            // Территория: в мире получателя GPS, иначе — по всем мирам.
+            // Территория: в мире получателя GPS, иначе - по всем мирам.
             String id = regionName.toLowerCase(Locale.ROOT);
             ProtectedRegion region = plugin.wg().byName(world, id);
             if (region == null) {
@@ -596,7 +596,7 @@ public class RegionCommand {
         }
     }
 
-    /** Регионы для подсказок gps (без banned-regions; чужие — только с правом). */
+    /** Регионы для подсказок gps (без banned-regions; чужие - только с правом). */
     private List<String> gpsRegionNames(Player p) {
         boolean any = p.hasPermission("qqregions.admin") || p.hasPermission("qqregions.gps.regions");
         List<String> out = new ArrayList<>();
@@ -758,7 +758,7 @@ public class RegionCommand {
             lang(p, "visible.disabled");
             return;
         }
-        // /region visible cleanup — удалить осиротевшие блок-дисплеи подсветки
+        // /region visible cleanup - удалить осиротевшие блок-дисплеи подсветки
         // из старых сборок (сохранялись в чанк и наслаивались после рестарта).
         if (args.length >= 2 && (args[1].equalsIgnoreCase("cleanup")
                 || args[1].equalsIgnoreCase("clean"))) {
@@ -766,8 +766,8 @@ public class RegionCommand {
             lang(p, "visible.cleanup", "count", String.valueOf(removed));
             return;
         }
-        // /region visible true|false [территория] — только владелец территории
-        // (или админ) включает/выключает флаг territory-visible — подсветку
+        // /region visible true|false [территория] - только владелец территории
+        // (или админ) включает/выключает флаг territory-visible - подсветку
         // границ для всех. Сменить флаг чужой территории нельзя.
         if (args.length < 2 || !isVisibleValue(args[1])) {
             lang(p, "general.usage", "usage", "visible " + plugin.lang().get("usage.visible"));
@@ -784,7 +784,6 @@ public class RegionCommand {
             lang(p, "visible.not-owner", "region", region.getId());
             return;
         }
-        // true|false → allow|deny
         String state = value.equals("true") ? "allow" : value.equals("false") ? "deny" : value;
         boolean ok = plugin.wg().setFlagValue(p.getWorld(), region, plugin.wg().territoryVisibleFlag(), state);
         if (ok) {
@@ -828,18 +827,18 @@ public class RegionCommand {
     // ---------- /rg open (служебная, не рекламируется) ----------
 
     /**
-     * /rg open <shop|market> [игрок] -s — открыть меню магазина расширений/флагов
+     * /rg open <shop|market> [игрок] -s - открыть меню магазина расширений/флагов
      * (shop -> blockShopItems, где теперь продаётся и teleport-owners) или меню
      * рынка (market -> openMarket) указанному игроку, работает и из консоли, и
-     * из игры. БЕЗ игрока — цель это сам отправитель (если это игрок).
+     * из игры. БЕЗ игрока - цель это сам отправитель (если это игрок).
      *
-     * Полностью тихая по задумке: без прав — ничего; без флага {@code -s} —
-     * ничего (флаг обязателен, это не опечатка — защита от случайного запуска);
-     * игрок не найден/офлайн — ничего. НИКАКИХ сообщений ни игроку, ни в
+     * Полностью тихая по задумке: без прав - ничего; без флага {@code -s} -
+     * ничего (флаг обязателен, это не опечатка - защита от случайного запуска);
+     * игрок не найден/офлайн - ничего. НИКАКИХ сообщений ни игроку, ни в
      * консоль, ни единой строки в лог. Команда намеренно НЕ входит в
-     * SUBCOMMANDS, /rg help и tab-complete — см. комментарий в execute():
+     * SUBCOMMANDS, /rg help и tab-complete - см. комментарий в execute():
      * предназначена для скрытых кнопок DeluxeMenus (открыть магазин «со
-     * стороны», не через обычный путь), светить её игрокам не нужно — это
+     * стороны», не через обычный путь), светить её игрокам не нужно - это
      * будет вызывать у них вопросы.
      */
     private void doOpenSilent(CommandSender sender, String[] args) {
@@ -936,7 +935,7 @@ public class RegionCommand {
                     return;
                 }
             }
-            // /region market — меню рынка
+            // /region market - меню рынка
             boolean opened = plugin.menus().openMarket(p);
             if (!opened) {
                 lang(p, "market.menu-disabled");
@@ -1088,7 +1087,7 @@ public class RegionCommand {
             }
             return;
         }
-        // ---- buy [регион] — мгновенная покупка публичного объявления ----
+        // ---- buy [регион] - мгновенная покупка публичного объявления ----
         if (sub.equals("buy")) {
             String regionName = args.length > 1 ? args[1] : null;
             ProtectedRegion region = resolveRegion(p, regionName);
@@ -1100,7 +1099,7 @@ public class RegionCommand {
             lang(p, "ok".equals(res) ? "market.buy-ok" : marketErr(res), "region", region.getId());
             return;
         }
-        // ---- tenant [регион] — мгновенная аренда публичного объявления ----
+        // ---- tenant [регион] - мгновенная аренда публичного объявления ----
         if (sub.equals("tenant")) {
             String regionName = args.length > 1 ? args[1] : null;
             ProtectedRegion region = resolveRegion(p, regionName);
@@ -1113,7 +1112,6 @@ public class RegionCommand {
         }
     }
 
-    /** /region rent dur <минут> [территория] — срок объявления аренды (для владельца). */
     private void doRentDur(Player p, String label, String[] args) {
         if (args.length < 3) {
             lang(p, "general.usage", "usage", label + " rent dur <минут> [территория]");
@@ -1300,7 +1298,7 @@ public class RegionCommand {
                 return args.length == 2 ? filtered(plugin.wg().ownedNames(p.getWorld(), p), args, 1) : List.of();
             case "gps": {
                 // gps <регион | x y z [мир] | off> [игрок] [время] [-s]
-                // Регионы: свои (владелец/участник); с qqregions.gps.regions или admin — все,
+                // Регионы: свои (владелец/участник); с qqregions.gps.regions или admin - все,
                 // кроме restrictions.banned-regions.
                 List<String> gpsRegions = gpsRegionNames(p);
                 boolean other = p.hasPermission("qqregions.admin") || p.hasPermission("qqregions.gps.other");
@@ -1374,7 +1372,6 @@ public class RegionCommand {
                 return args.length == 3 ? filtered(HIGHLIGHT_TYPES, args, 2) : List.of();
             }
             case "visible": {
-                // visible true|allow|false|deny [регион]
                 if (args.length == 2) {
                     return filtered(List.of("true", "allow", "false", "deny"), args, 1);
                 }
@@ -1389,7 +1386,6 @@ public class RegionCommand {
                 boolean durAction = rent && args[1].equalsIgnoreCase("dur");
                 // /region sell [ник|сумма] [сумма] [регион]
                 // /region rent  [ник|сумма] [сумма] <время> [регион]
-                // /region rent  dur <минут> [регион]
                 if (args.length == 2) {
                     List<String> opts = new ArrayList<>(List.of("100", "250", "500", "1000", "5000"));
                     opts.addAll(players);

@@ -11,7 +11,7 @@ public class Selection {
     private final World world;
     private BlockVector3 pos1;
     private BlockVector3 pos2;
-    /** Какую точку (1|2) ставили последней — цвет объёма подхватывает её. */
+    /** Какую точку (1|2) ставили последней - цвет объёма подхватывает её. */
     private int lastPoint = 2;
 
     public Selection(World world, BlockVector3 pos1, BlockVector3 pos2) {
@@ -101,7 +101,7 @@ public class Selection {
     /** Выделение после расширения «по взгляду» без указания стороны: 360° по
      *  любой оси. Дальняя грань каждой оси, вдоль которой направлен взгляд
      *  (порог ~0.30), сдвигается наружу на amount: смотрим между югом и
-     *  западом — двигается угол (обе грани), вверх/вниз — верх/низ.
+     *  западом - двигается угол (обе грани), вверх/вниз - верх/низ.
      *  Отрицательный amount втягивает соответствующую(ие) грань(и). */
     public Selection withExpandedFacing(org.bukkit.util.Vector dir, int amount) {
         double nx = dir.getX();

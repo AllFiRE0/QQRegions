@@ -41,7 +41,7 @@ import java.util.UUID;
  *
  * Флаг: при входе игрока в регион с territory-visible=allow контур региона
  * рисуется окном highlight.show-seconds и гаснет сам. Повторное срабатывание
- * флага — не чаще раз в highlight.cooldown-seconds на игрока и регион.
+ * флага - не чаще раз в highlight.cooldown-seconds на игрока и регион.
  *
  * Команда: /region visible [название] [particles|blocks] показывает/скрывает
  * контур региона; /region visible off скрывает все; /region visible type
@@ -56,7 +56,7 @@ import java.util.UUID;
  * не плодит сущностей на всех.
  *
  * ВАЖНО: ранний вариант спавнил блоки через world.spawn + setVisibleByDefault
- * (true) — такие дисплеи видели ВСЕ игроки в чанке, и при массовой подсветке
+ * (true) - такие дисплеи видели ВСЕ игроки в чанке, и при массовой подсветке
  * одного региона сущности копились (десятки тысяч) и роняли TPS (spark).
  * Сейчас каждая сущность видна только тому, кому показана.
  */
@@ -65,7 +65,7 @@ public class HighlightManager implements Listener {
     private final QQRegions plugin;
 
     /** LINE: насколько глубоко ниже окна игрока искать поверхность рельефа,
-     *  если пол региона — воздух (земля может быть на несколько блоков ниже
+     *  если пол региона - воздух (земля может быть на несколько блоков ниже
      *  regionMinY). Ограничено высотой мира. */
     private static final int LINE_GROUND_SEARCH = 32;
 
@@ -80,7 +80,7 @@ public class HighlightManager implements Listener {
     private final Map<UUID, String> defaultType = new HashMap<>();
     /** Персональный переключатель «подсветка для себя» (/region visible self).
      *  Влияет ТОЛЬКО на автоматическую подсветку по флагу territory-visible;
-     *  ручная команда и меню показывают всегда. true — по умолчанию. */
+     *  ручная команда и меню показывают всегда. true - по умолчанию. */
     private final Map<UUID, Boolean> selfEnabled = new HashMap<>();
     /** Кэш точек terrain-подсветки: "world:region" -> (точки + время скана). */
     private final Map<String, TerrainEntry> terrainCache = new HashMap<>();
@@ -118,13 +118,13 @@ public class HighlightManager implements Listener {
 
     /** Позиция и параметры одной «штакетины» забора TERRITORY-подсветки: точка,
      *  BlockData, масштаб и цвет свечения (материал/glow зависят от роли игрока
-     *  — владелец/участник/чужой — поэтому сканируется на перспективу игрока). */
+     *  - владелец/участник/чужой - поэтому сканируется на перспективу игрока). */
     private static final class Picket {
         final double x, y, z;
         final org.bukkit.block.data.BlockData data;
         final Vector3f scale;
         final Color glow;
-        /** Блок границы (колонка) и верх поверхности — для линии-частиц (LINE). */
+        /** Блок границы (колонка) и верх поверхности - для линии-частиц (LINE). */
         final int bx, bz, by;
         /** Край параллелен X (z фиксирован) и направление «наружу» (+1/-1). */
         final boolean alongX;
@@ -234,7 +234,7 @@ public class HighlightManager implements Listener {
         }
     }
 
-    /** Таймер кадров линии-частиц (display: LINE) — свой ритм, независимо от particles.update-ticks. */
+    /** Таймер кадров линии-частиц (display: LINE) - свой ритм, независимо от particles.update-ticks. */
     private int lineTimer = 0;
 
     long terrainVersion = 0; // растёт при каждом полном пересканировании terrain
@@ -246,7 +246,7 @@ public class HighlightManager implements Listener {
      * Периодическое «лечение» активных блоковых подсветок: пересчитать точки
      * территории и пересобрать «забор» (TERRITORY-fence) ИЛИ набор кубиков
      * (BLOCKS), если их дисплеи стали непригодны (например, чанк выгрузился и
-     * сервер снял непостоянные сущности, либо чанк подгрузился — набор
+     * сервер снял непостоянные сущности, либо чанк подгрузился - набор
      * изменился). Без этой проверки подсветка после перезагрузки чанка
      * исчезала навсегда (у одного игрока «не видно», у остальных видно).
      */
@@ -318,7 +318,7 @@ public class HighlightManager implements Listener {
             if (plugin.config().isWorldDisabled(p.getWorld())) {
                 continue;
             }
-            // личная подсветка «для себя» выключена — флаг не срабатывает
+            // личная подсветка «для себя» выключена - флаг не срабатывает
             if (!isSelfEnabled(p)) {
                 continue;
             }
@@ -338,7 +338,7 @@ public class HighlightManager implements Listener {
                 }
             }
             // 2) «Свои» (владелец/участник): АВТО в радиусе auto-show-radius.
-            //    Флаг требуется ВСЕМ одинаково — свои подсвечиваются только
+            //    Флаг требуется ВСЕМ одинаково - свои подсвечиваются только
             //    там, где territory-visible ALLOW: соседний регион без флага
             //    не загорится ни при полёте рядом, ни при входе/выходе из региона
             //    с флагом (границы не имеют значения).
@@ -351,7 +351,7 @@ public class HighlightManager implements Listener {
             }
             Set<String> was = flagShown.get(p.getUniqueId());
             Set<String> next = was == null ? new HashSet<>() : new HashSet<>(was);
-            // ВХОД: регион только что появился под игроком — показать один раз
+            // ВХОД: регион только что появился под игроком - показать один раз
             // (entry-семантика, как entry/exit у WorldGuard: пока игрок бегает
             // внутри, подсветка НЕ перезапускается).
             for (ProtectedRegion r : under) {
@@ -392,7 +392,7 @@ public class HighlightManager implements Listener {
                 }
             }
             // 2а) Свои рядом (радиус auto-show-radius), но НЕ под игроком: если
-            //     подсветка уже погасла (region-hide-seconds) — показать заново
+            //     подсветка уже погасла (region-hide-seconds) - показать заново
             //     (раз в cooldown-секунд), чтобы владелец видел границы со стороны.
             //     Это не «вход» в регион и на exit-семантику выше не влияет.
             for (ProtectedRegion r : near) {
@@ -470,7 +470,7 @@ public class HighlightManager implements Listener {
         show(p, world, r, type, true);
     }
 
-    /** forced: true — команда/меню (принудительная подсветка), false — авто (вход/выход по флагу). */
+    /** forced: true - команда/меню (принудительная подсветка), false - авто (вход/выход по флагу). */
     private void show(Player p, World world, ProtectedRegion r, String type, boolean forced) {
         String key = key(world, r);
         String t = normalizeType(type);
@@ -519,7 +519,7 @@ public class HighlightManager implements Listener {
         show(p, world, r, typeFor(world, r), false);
     }
 
-    /** true — подсветка включена, false — была активна и скрыта (toggle). */
+    /** true - подсветка включена, false - была активна и скрыта (toggle). */
     public boolean toggle(Player p, World world, ProtectedRegion r, String type) {
         String key = key(world, r);
         if (isActive(p, key)) {
@@ -578,11 +578,11 @@ public class HighlightManager implements Listener {
                             renderTerrainParticles(p, s);
                         }
                     }
-                    // fence — это BlockDisplay-сущности: они стоят сами,
+                    // fence - это BlockDisplay-сущности: они стоят сами,
                     // обновляются только rescanActiveTerrain (каждые TTL секунд).
                 } else if ("BLOCKS".equals(s.type)) {
                     hasBlockBasedActive = true;
-                    // BLOCKS — тоже BlockDisplay-сущности (спавнятся в show()),
+                    // BLOCKS - тоже BlockDisplay-сущности (спавнятся в show()),
                     // рендерить каждый тик не нужно, но надо периодически
                     // проверять их живость (см. rescanActiveTerrain).
                 } else if (doMain || doLine) {
@@ -606,13 +606,13 @@ public class HighlightManager implements Listener {
      * как LINE (territory.display: LINE):
      *  - точки лежат на ВНЕШНИХ гранях крайних блоков региона (minX-eps,
      *    maxX+1+eps и т.д.), а не в центрах блоков;
-     *  - цвет — по роли игрока (fence.owner/member/foreign.line-color),
+     *  - цвет - по роли игрока (fence.owner/member/foreign.line-color),
      *    как у линии;
      *  - шаг точек 1 / fence.line.density (по умолчанию 0.5 блока), а не
      *    outline.max-gap;
      *  - рисуется только в радиусе fence.line.radius вокруг игрока (как LINE),
      *    поэтому огромный регион не заливает мир частицами;
-     *  - размер/пульсация/свечение — из настроек line.
+     *  - размер/пульсация/свечение - из настроек line.
      * Регион, висящий в воздухе над рельефом, тоже виден: куб не привязан
      * к поверхности, в отличие от LINE.
      */
@@ -640,7 +640,7 @@ public class HighlightManager implements Listener {
             size = (float) Math.max(0.1, f.lineSize * (0.25 + 0.75 * k));
         }
         // Внешняя поверхность куба: блок minX занимает [minX; minX+1], поэтому
-        // западная/северная грани — это minX/minZ, а восточная/южная — max+1.
+        // западная/северная грани - это minX/minZ, а восточная/южная - max+1.
         // EPS выносит частицу чуть наружу, чтобы её не «съедал» пограничный блок.
         double eps = 0.05;
         BlockVector3 mn = r.getMinimumPoint();
@@ -677,14 +677,13 @@ public class HighlightManager implements Listener {
         int n = 0;
         for (int i = 0; i < pts.size() && sent < max; i += stride) {
             double[] q = pts.get(i);
-            // DUST с цветом роли — ровно как у LINE.
             p.spawnParticle(Particle.DUST, q[0], q[1], q[2], 1, 0.0, 0.0, 0.0, 0.0, dust);
             sent++;
             if (f.lineGlow && n++ % f.lineGlowEvery == 0) {
                 try {
                     p.spawnParticle(f.lineGlowParticle, q[0], q[1], q[2], 1, 0.0, 0.0, 0.0, 0.0);
                 } catch (Throwable ignored) {
-                    // частица требует данные — свечение просто пропускается
+                    // частица требует данные - свечение просто пропускается
                 }
             }
         }
@@ -749,7 +748,7 @@ public class HighlightManager implements Listener {
     }
 
     /** TERRITORY-частицы (territory.display: PARTICLES). Рисуем тот же объёмный
-     *  контур по внешним рёбрам куба — регион, висящий в воздухе, тоже виден. */
+     *  контур по внешним рёбрам куба - регион, висящий в воздухе, тоже виден. */
     private void renderTerrainParticles(Player p, RegionShow s) {
         renderParticles(p, s);
     }
@@ -758,12 +757,12 @@ public class HighlightManager implements Listener {
 
     /**
      * Спавн блок-дисплеев по контуру региона ДЛЯ ОДНОГО ИГРОКА.
-     * type == BLOCKS   — миниатюрные дисплеи scale block-scale по рёбрам объёма.
-     * type == TERRITORY (fence) — «забор»: BlockDisplay по периметру, повторяющий
+     * type == BLOCKS   - миниатюрные дисплеи scale block-scale по рёбрам объёма.
+     * type == TERRITORY (fence) - «забор»: BlockDisplay по периметру, повторяющий
      * рельеф, с размерами из highlight.territory.fence.
      * Старые дисплеи игрока по этому ключу скрываются/убиваются, новые спавнятся.
      * ВАЖНО: каждая сущность получает setVisibleByDefault(false) и показывается
-     * ТОЛЬКО игроку p через p.showEntity(plugin, e) — другие игроки её НЕ видят
+     * ТОЛЬКО игроку p через p.showEntity(plugin, e) - другие игроки её НЕ видят
      * (у каждого свой набор с материалом/свечением по его роли).
      */
     private void spawnBlocks(Player p, World world, ProtectedRegion r, String key, String type) {
@@ -793,7 +792,7 @@ public class HighlightManager implements Listener {
     }
 
     /** Пересобрать «забор» активной TERRITORY-подсветки одного игрока только
-     *  если набор штакетин реально изменился (позиции те же — не трогаем). */
+     *  если набор штакетин реально изменился (позиции те же - не трогаем). */
     private void resyncTerrainFence(Player p, World w, ProtectedRegion r, String key) {
         long now = System.currentTimeMillis();
         Map<String, List<Entity>> perPlayer = blockViews.get(p.getUniqueId());
@@ -807,7 +806,7 @@ public class HighlightManager implements Listener {
                 }
             }
         }
-        // Все сущности живы и игрок почти не сдвинулся — ничего не считаем.
+        // Все сущности живы и игрок почти не сдвинулся - ничего не считаем.
         if (valid && !needRecalc(p, key, now)) {
             return;
         }
@@ -842,9 +841,8 @@ public class HighlightManager implements Listener {
     // ---------- LINE: тонкая линия-частицы по внешней грани границы ----------
 
     /**
-     * Линия из DUST-частиц по ВНЕШНЕЙ грани пограничных блоков региона, на
      * верхней поверхности рельефа (позиции берутся из того же набора, что и
-     * «забор»: радиус вокруг игрока, шаг step, углы всегда). Цвет — по роли
+     * «забор»: радиус вокруг игрока, шаг step, углы всегда). Цвет - по роли
      * игрока (highlight.territory.fence.owner/member/foreign.line-color).
      * Сущности не создаются, частицы уходят только этому игроку.
      */
@@ -870,7 +868,7 @@ public class HighlightManager implements Listener {
         }
         Color color = f.forRelation(plugin.wg().isOwner(r, p.getUniqueId()),
                 plugin.wg().isMember(r, p.getUniqueId())).lineColor;
-        // STEADY — ровная линия. PULSE — размер частицы плавно «дышит» по синусоиде
+        // STEADY - ровная линия. PULSE - размер частицы плавно «дышит» по синусоиде
         // (угасание и появление раз в pulse-seconds), без резких миганий.
         float size = f.lineSize;
         if ("PULSE".equals(f.lineMode)) {
@@ -906,7 +904,7 @@ public class HighlightManager implements Listener {
                     try {
                         p.spawnParticle(f.lineGlowParticle, x, y, z, 1, 0.0, 0.0, 0.0, 0.0);
                     } catch (Throwable ignored) {
-                        // частица требует данные — свечение просто пропускается
+                        // частица требует данные - свечение просто пропускается
                     }
                 }
             }
@@ -914,7 +912,7 @@ public class HighlightManager implements Listener {
     }
 
     /**
-     * true — текущие дисплеи и новый набор штакетин занимают те же позиции
+     * true - текущие дисплеи и новый набор штакетин занимают те же позиции
      * И все они живы. Мёртвые (удалённые sweepChunk или выгрузкой чанка)
      * сущности дают false, чтобы resync пересобрал «забор».
      */
@@ -951,7 +949,7 @@ public class HighlightManager implements Listener {
         blockViews.computeIfAbsent(p.getUniqueId(), k -> new HashMap<>()).put(key, list);
     }
 
-    /** true — список не пуст и все его сущности живы (ни одна не удалена). */
+    /** true - список не пуст и все его сущности живы (ни одна не удалена). */
     private static boolean allValid(List<Entity> list) {
         if (list == null || list.isEmpty()) {
             return false;
@@ -968,12 +966,12 @@ public class HighlightManager implements Listener {
         return posKey(loc.getX(), loc.getY(), loc.getZ());
     }
 
-    /** Ключ позиции с точностью 1 мм (координаты могут быть огромными — строка). */
+    /** Ключ позиции с точностью 1 мм (координаты могут быть огромными - строка). */
     private static String posKey(Picket pt) {
         return posKey(pt.x, pt.y, pt.z);
     }
 
-    /** Ключ позиции с точностью 1 мм (координаты могут быть огромными — строка). */
+    /** Ключ позиции с точностью 1 мм (координаты могут быть огромными - строка). */
     private static String posKey(double x, double y, double z) {
         return Math.round(x * 1000) + "|" + Math.round(y * 1000) + "|" + Math.round(z * 1000);
     }
@@ -1001,7 +999,7 @@ public class HighlightManager implements Listener {
         return list;
     }
 
-    /** Создать одиночный BlockDisplay, видимый ТОЛЬКО игроку p. glow == null — без свечения. */
+    /** Создать одиночный BlockDisplay, видимый ТОЛЬКО игроку p. glow == null - без свечения. */
     private BlockDisplay spawnDisplay(World world, double x, double y, double z,
                                       org.bukkit.block.data.BlockData data, Vector3f scale, Color glow, Player p) {
         try {
@@ -1017,13 +1015,13 @@ public class HighlightManager implements Listener {
             d.setInvulnerable(true);
             // Не сохранять дисплеи в чанк: иначе при выгрузке чанка во время
             // показа подсветки сущность пишется в файл чанка и остаётся
-            // «зависшей» после рестарта сервера / конца показа — снять её
+            // «зависшей» после рестарта сервера / конца показа - снять её
             // можно только /kill. Тег нужен для sweepChunk().
             d.setPersistent(false);
             d.getPersistentDataContainer().set(
                     new NamespacedKey(plugin, "highlight-display"), PersistentDataType.BYTE, (byte) 1);
             // КЛЮЧЕВОЕ: сущность по умолчанию НЕ видна никому. Показываем её
-            // пакетно только игроку p — другие игроки даже в том же чанке её
+            // пакетно только игроку p - другие игроки даже в том же чанке её
             // не увидят. Это убирает копирование дисплеев «на всех».
             d.setVisibleByDefault(false);
             p.showEntity(plugin, d);
@@ -1034,7 +1032,7 @@ public class HighlightManager implements Listener {
         }
     }
 
-    /** Спавн штакетин fence — дисплеи, видимые только игроку p. */
+    /** Спавн штакетин fence - дисплеи, видимые только игроку p. */
     private List<Entity> spawnPickets(World world, List<Picket> pickets, Player p) {
         List<Entity> list = new ArrayList<>(pickets.size());
         for (Picket pt : pickets) {
@@ -1064,9 +1062,9 @@ public class HighlightManager implements Listener {
     /**
      * Точки контура региона для PARTICLES/BLOCKS: рёбра куба + «кольца» по
      * периметру (outline.rings) + сетка-«квадраты» на ВСЕХ гранях (верх, низ
-     * и четыре боковые — outline.grid). Шаг точек любой линии не больше
-     * outline.max-gap — у высоких регионов нет «дыр» из сотен блоков.
-     * TERRITORY сюда не попадает — у него свой проход по рельефу
+     * и четыре боковые - outline.grid). Шаг точек любой линии не больше
+     * outline.max-gap - у высоких регионов нет «дыр» из сотен блоков.
+     * TERRITORY сюда не попадает - у него свой проход по рельефу
      * (terrainPoints/fencePickets).
      */
     private List<BlockVector3> outlinePoints(BlockVector3 mn, BlockVector3 mx, int maxPoints) {
@@ -1080,7 +1078,7 @@ public class HighlightManager implements Listener {
     /**
      * Точки подсветки территории вдоль периметра: для каждой колонки (x,z)
      * собираются ВЕРХИ всех пластов (каждый Y-уровень, где блок не воздух,
-     * а над ним воздух) и НИЗЫ (блок не воздух, а под ним воздух — своды
+     * а над ним воздух) и НИЗЫ (блок не воздух, а под ним воздух - своды
      * пещер и выступы). Так деревья больше не «съедают» границу: светятся
      * и трава, и кроны, и потолки пещер.
      *
@@ -1130,7 +1128,7 @@ public class HighlightManager implements Listener {
 
     /**
      * Дополняет out точками всех «слоёв» одной колонки (верхи + пещерные низы).
-     * ignore — материалы, которые НЕ считаются рельефом (грибы, трава и т.п.):
+     * ignore - материалы, которые НЕ считаются рельефом (грибы, трава и т.п.):
      * такие блоки не дают ни верха, ни низа пласта.
      */
     private void addColumnLevels(World world, int x, int z, int minY, int maxY, Set<Material> ignore, List<BlockVector3> out) {
@@ -1140,10 +1138,10 @@ public class HighlightManager implements Listener {
             boolean solid = type != Material.AIR && type != Material.CAVE_AIR && type != Material.VOID_AIR
                     && (ignore.isEmpty() || !ignore.contains(type));
             if (solid && !prevSolid) {
-                // верх пласта: воздух сверху (или граница мира) — точка над блоком
+                // верх пласта: воздух сверху (или граница мира) - точка над блоком
                 out.add(BlockVector3.at(x, y + 1, z));
             } else if (!solid && prevSolid) {
-                // низ пласта: воздух снизу (свод пещеры / выступ) — точка в пустоте
+                // низ пласта: воздух снизу (свод пещеры / выступ) - точка в пустоте
                 out.add(BlockVector3.at(x, y + 1, z));
             }
             prevSolid = solid;
@@ -1158,8 +1156,8 @@ public class HighlightManager implements Listener {
      * Позиция поднимается на КАЖДЫЙ видимый верх пласта колонки границы (блок
      * рельефа, над которым уже не рельеф): многослойная граница (дерево,
      * постройка в несколько этажей) получает забор на каждом слое, а ровная
-     * земля — сплошную линию по всей длине кромки.
-     * Каждый штакет несёт material/glow по роли ИГРОКА (owner/member/foreign) —
+     * земля - сплошную линию по всей длине кромки.
+     * Каждый штакет несёт material/glow по роли ИГРОКА (owner/member/foreign) -
      * поэтому сканируется на перспективу конкретного игрока p, и дисплеи
      * строятся/показываются только этому игроку (spawnPickets + showEntity).
      */
@@ -1178,13 +1176,13 @@ public class HighlightManager implements Listener {
      *                  когда игрок стоит выше пола региона и землю в окне не
      *                  видно. Поиск НИКОГДА не опускается ниже regionMinY:
      *                  линия не должна появляться на блоках под регионом.
-     *                  Для забора (BlockDisplay) всегда 0 — штакетины не
+     *                  Для забора (BlockDisplay) всегда 0 - штакетины не
      *                  должны появляться ниже региона.
      */
     private List<Picket> fencePickets(World world, ProtectedRegion r, Config.HighlightOptions h, Player p,
                                       int radiusH, int scanBelow) {
         Config.TerrainFenceOptions f = h.fence;
-        // Цвет забора по роли ИГРОКА: владелец/участник/чужой — свой материал
+        // Цвет забора по роли ИГРОКА: владелец/участник/чужой - свой материал
         // (highlight.territory.fence.owner/member/foreign). У каждого игрока
         // свои дисплеи, поэтому роль читается именно на его перспективу.
         Config.TerrainFenceOptions.FenceRoleStyle role = f.forRelation(
@@ -1222,8 +1220,8 @@ public class HighlightManager implements Listener {
         // LINE может искать поверхность ниже окна игрока, но НИКОГДА ниже
         // нижней границы региона (regionMinY): иначе линия «падала» на блоки
         // под регионом (5→4→3→2→1→0). Для забора scanBelow=0, набор штакетин
-        // не меняется. Если рельефа внутри региона нет (пол — воздух), линия
-        // рисуется по нижней плоскости региона (см. fallbackY) — это верхняя
+        // не меняется. Если рельефа внутри региона нет (пол - воздух), линия
+        // рисуется по нижней плоскости региона (см. fallbackY) - это верхняя
         // грань земли под регионом, т.е. ровно там, где нужно.
         int scanLow = Math.max(minY, yLo - Math.max(0, scanBelow));
         // Бюджет частиц по КАЖДОМУ краю (а не общий): у длинных границ раньше
@@ -1252,7 +1250,7 @@ public class HighlightManager implements Listener {
                     scanBelow > 0 ? minY : Integer.MIN_VALUE, maxX, false, +1, budget, ignore, support);
         }
         // Углы: каждая сторона ставит свой дисплей в один и тот же угловой блок
-        // (X-грань и Z-грань сходятся в центр угла) — оставляем ОДИН штакет на
+        // (X-грань и Z-грань сходятся в центр угла) - оставляем ОДИН штакет на
         // угол, иначе в 4 углах стоят сдвоенные «кресты», ломающие сетку по
         // центрам блоков. По позициям (1 мм) дедупликация не трогает соседей.
         Set<String> seen = new HashSet<>(list.size());
@@ -1298,8 +1296,8 @@ public class HighlightManager implements Listener {
      * штакетина писалась по центру самого блока рельефа -> на ровной границе
      * она тонула внутри земли и была невидима; вдобавок заглубленные слои
      * съедали весь бюджет и грани обрывались уже у углов.
-     * outwardSign: +1 — «наружу» региона здесь = рост координаты (maxX/maxZ),
-     * -1 — наружу = падение координаты (minX/minZ). Нужен для across-offset.
+     * outwardSign: +1 - «наружу» региона здесь = рост координаты (maxX/maxZ),
+     * -1 - наружу = падение координаты (minX/minZ). Нужен для across-offset.
      */
     private void picketEdge(World world, List<Picket> out, Config.TerrainFenceOptions f,
                             Material picketMat, Color glow,
@@ -1339,13 +1337,13 @@ public class HighlightManager implements Listener {
             }
             cols++;
             // Позиция в ячейке: по умолчанию центр колонки (X) и центр колонки (Z);
-            // along-offset двигает ВДОЛЬ края границы, across-offset — поперёк
+            // along-offset двигает ВДОЛЬ края границы, across-offset - поперёк
             // (в сторону outwardSign), чтобы забор можно было выставить по центру
             // блока, заподлицо с внешней гранью региона или целиком снаружи.
-            // BlockDisplay растёт от точки спавна в +X и +Z (в Y — от низа), поэтому
+            // BlockDisplay растёт от точки спавна в +X и +Z (в Y - от низа), поэтому
             // из расчётного центра вычитаем ПОЛОВИНУ протяжённости по обеим осям:
             // иначе панель «прилипает» к спавну правым/южным краем и весь забор
-            // визуально съезжает как целое (на max-сторонах — вовсе за стену).
+            // визуально съезжает как целое (на max-сторонах - вовсе за стену).
             double cx = (alongX ? pos + 0.5 + f.alongOffset - f.width / 2.0
                                 : fixed + 0.5 + outwardSign * f.acrossOffset - f.thickness / 2.0);
             double cz = (alongX ? fixed + 0.5 + outwardSign * f.acrossOffset - f.thickness / 2.0
@@ -1354,8 +1352,8 @@ public class HighlightManager implements Listener {
                     ? new Vector3f((float) f.width, (float) f.height, (float) f.thickness)
                     : new Vector3f((float) f.thickness, (float) f.height, (float) f.width);
             int madeCol = made;
-            // Только ВЕРХИ пластов: блок — опора забора, а над ним уже не опора.
-            // Заглублённые слои пропускаем — они всё равно невидимы, а бюджет
+            // Только ВЕРХИ пластов: блок - опора забора, а над ним уже не опора.
+            // Заглублённые слои пропускаем - они всё равно невидимы, а бюджет
             // тратят (раньше первые колонки от угла съедали весь лимит края).
             for (int y = maxY; y >= minY && made < budget; y--) {
                 if (!isFenceTerrain(world.getBlockAt(x, y, z).getType(), ignore, support)) {
@@ -1368,9 +1366,9 @@ public class HighlightManager implements Listener {
                 colsTerrain++;
                 // LINE/забор ставятся НАД верхней гранью найденного блока
                 // рельефа (ячейка y+1). Это одинаково верно и когда пол
-                // региона — земля, и когда пол — воздух: во втором случае
+                // региона - земля, и когда пол - воздух: во втором случае
                 // рельефа внутри региона нет, срабатывает fallbackY =
-                // regionMinY — линия ложится на нижнюю плоскость региона
+                // regionMinY - линия ложится на нижнюю плоскость региона
                 // (верхнюю грань земли под ним). Заглублять линию внутрь
                 // блока (старый lineY = regionMinY при твёрдом поле) нельзя:
                 // она пропадала под поверхностью и «просвечивала» внутри.
@@ -1380,9 +1378,9 @@ public class HighlightManager implements Listener {
                         x, y + 1, z, alongX, outwardSign));
                 made++;
             }
-            // LINE: если в колонке внутри региона рельефа нет вообще (пол —
+            // LINE: если в колонке внутри региона рельефа нет вообще (пол -
             // воздух, или рельеф глубже окна поиска), всё равно рисуем линию
-            // по НИЖНЕЙ плоскости региона — иначе при поле-воздухе граница
+            // по НИЖНЕЙ плоскости региона - иначе при поле-воздухе граница
             // исчезала бы целиком. Ниже regionMinY линия не опускается.
             // Для забора fallbackY = MIN_VALUE, т.е. штакетины ниже региона
             // не появляются.
@@ -1402,7 +1400,7 @@ public class HighlightManager implements Listener {
         }
     }
 
-    /** true, если блок — рельеф (не воздух и не в списке ignore). */
+    /** true, если блок - рельеф (не воздух и не в списке ignore). */
     private static boolean isTerrain(Material type, Set<Material> ignore) {
         if (type == Material.AIR || type == Material.CAVE_AIR || type == Material.VOID_AIR) {
             return false;
@@ -1413,14 +1411,14 @@ public class HighlightManager implements Listener {
     /**
      * Опора ЗАБОРА (только для TERRITORY+BLOCKS): блок считается опорой, если
      * он ПОЛНЫЙ и НЕПРОЗРАЧНЫЙ (Material.isOccluding) ЛИБО входит в список
-     * опорных блоков (highlight.territory.fence-support — по умолчанию все виды
+     * опорных блоков (highlight.territory.fence-support - по умолчанию все виды
      * льда: полные блоки, но прозрачные, из-за чего забор на льду ПРОВАЛИВАЛСЯ
      * на блок ниже). Также не воздух и не в списке ignore.
      * Листья, стёкла, плиты, ступени, заборы, рельсы, люки и всё прочее
-     * прозрачное/неполное опорой не являются — забор встаёт ПОД листвой
+     * прозрачное/неполное опорой не являются - забор встаёт ПОД листвой
      * (на ствол/землю), а не сверху кроны, и не стоит на стёклах/плитах.
      * Для particles/particle-рельефа (addColumnLevels) продолжает работать
-     * обычный isTerrain — там ignore-blocks просто отсекают декор.
+     * обычный isTerrain - там ignore-blocks просто отсекают декор.
      */
     private static boolean isFenceTerrain(Material type, Set<Material> ignore, Set<Material> support) {
         if (type == Material.AIR || type == Material.CAVE_AIR || type == Material.VOID_AIR) {
@@ -1432,7 +1430,7 @@ public class HighlightManager implements Listener {
         if (type.isOccluding()) {
             return true;
         }
-        // Опорные блоки (лёд и т.п.): полный блок, но прозрачный — забор на нём
+        // Опорные блоки (лёд и т.п.): полный блок, но прозрачный - забор на нём
         // стоит, а не проваливается ниже.
         return support != null && support.contains(type);
     }
@@ -1450,8 +1448,8 @@ public class HighlightManager implements Listener {
 
     /** Тип для РУЧНОЙ подсветки (кнопка @highlight, /region view без типа).
      *  Берётся из highlight.manual-type: PARTICLES/BLOCKS дают объёмный контур
-     *  по 12 рёбрам (виден даже у региона, висящего в воздухе), TERRITORY —
-     *  вдоль рельефа, AUTO — как typeOf(игрока) (/region visible type). */
+     *  по 12 рёбрам (виден даже у региона, висящего в воздухе), TERRITORY -
+     *  вдоль рельефа, AUTO - как typeOf(игрока) (/region visible type). */
     public String typeForManual(Player p) {
         String t = plugin.config().highlight().manualType;
         if (t == null || t.isEmpty() || "AUTO".equals(t)) {
@@ -1570,12 +1568,12 @@ public class HighlightManager implements Listener {
      *  заново, наслаиваясь (пользователь видел «кучу белых стёкол» вокруг
      *  спавна). Удаляем СТРОГО ограниченный набор сущностей, чтобы НЕ задеть
      *  чужие блок-дисплеи других плагинов:
-     *   1) только BlockDisplay БЕЗ нашего тега (теговые — новые — пропускаем);
-     *   2) материал блока — один из материалов, используемых подсветкой в
+     *   1) только BlockDisplay БЕЗ нашего тега (теговые - новые - пропускаем);
+     *   2) материал блока - один из материалов, используемых подсветкой в
      *      текущем конфиге (BLOCKS + забор всех ролей);
      *   3) геометрия «наша»: хотя бы ОДНА ось масштаба < 1.0. Штакетины забора
      *      (width/thickness = 0.3, height = 1.0) и кубики BLOCKS (block-scale
-     *      = 0.35) всегда масштабированы; полноразмерные дисплеи (1,1,1) —
+     *      = 0.35) всегда масштабированы; полноразмерные дисплеи (1,1,1) -
      *      чужие или игровые, их НЕ удаляем.
      *  Так старые стёкла подсветки вычищаются, а дисплеи других плагинов
      *  (даже стеклянные, но полноразмерные) остаются нетронутыми. */
@@ -1612,7 +1610,7 @@ public class HighlightManager implements Listener {
                         org.joml.Vector3f s = t.getScale();
                         scaled = s.x < 1.0f || s.y < 1.0f || s.z < 1.0f;
                     } catch (Throwable ignore) {
-                        // scale недоступен — оставляем сущность нетронутой
+                        // scale недоступен - оставляем сущность нетронутой
                     }
                     if (scaled) {
                         d.remove();
@@ -1624,7 +1622,7 @@ public class HighlightManager implements Listener {
         return removed;
     }
 
-    /** Загрузился чанк — кэш территории мира устарел (могут появиться новые
+    /** Загрузился чанк - кэш территории мира устарел (могут появиться новые
      *  столбцы) и вычищаются осиротевшие тегированные дисплеи подсветки. */
     @EventHandler
     public void onChunkLoad(ChunkLoadEvent e) {

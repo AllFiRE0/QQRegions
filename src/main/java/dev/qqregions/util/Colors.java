@@ -15,8 +15,7 @@ import java.util.regex.Pattern;
  *   квадратные [#FF5555], [#lime], угловые <#FF5555>, <#lime>,
  *   #lime, ванильные коды (&c, &6, &a), ванильный RGB (&x&F&F&5&5&5&5),
  *   MiniMessage (<color:#FF5555>),
- * 140+ HTML/CSS-цветов с приставками light/dark/medium/pale.
- * Неизвестные токены и битые значения НЕ ломают строку — проходят как есть.
+ * Неизвестные токены и битые значения НЕ ломают строку - проходят как есть.
  */
 public final class Colors {
 
@@ -279,7 +278,6 @@ public final class Colors {
         return v == null ? -1 : v;
     }
 
-    /** Приставки light/dark/medium/pale к базовому имени (напр. lightblue). */
     private static int shade(String lower) {
         for (String prefix : new String[]{"light", "dark", "medium", "pale"}) {
             if (lower.startsWith(prefix) && lower.length() > prefix.length()) {

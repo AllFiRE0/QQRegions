@@ -46,13 +46,13 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>Работает напрямую по официальному каналу {@code diorama:share}
  * (Diorama 0.14+), без отдельного плагина-моста. Клиент сам регистрирует
- * канал при входе — до этого QQRegions ему ничего не отправляет, поэтому
+ * канал при входе - до этого QQRegions ему ничего не отправляет, поэтому
  * на сервере без Diorama модуль не создаёт никакой работы.
  *
  * <p>Отправляются только регионы с флагом {@code territory-visible=allow},
  * причём с учётом группы флага (all/owners/members/nonmembers/nonowners):
  * игрок видит ровно те регионы, которые ему разрешил бы {@code /region visible}.
- * Цвет — по роли игрока (владелец/участник/чужой).
+ * Цвет - по роли игрока (владелец/участник/чужой).
  *
  * <p>Состояние регионов кэшируется и пересобирается только при изменении
  * ревизии WorldGuard (создание/удаление/флаги/участники) или раз в 15 секунд
@@ -61,7 +61,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class DioramaManager implements Listener, org.bukkit.plugin.messaging.PluginMessageListener {
 
-    /** Официальный канал Diorama (docs/server-api.md). */
     private static final String CHANNEL = "diorama:share";
     /** Наше пространство имён: чужие namespace'ы Diorama не затрагиваем. */
     private static final String NAMESPACE = "qqregions";
@@ -102,7 +101,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
     private boolean sendWarned;
     /** Отправлено ли клиентам наше правило радара (чтобы уметь его снять). */
     private boolean radarActive;
-    /** Один раз за запуск пишем в лог найденных NPC — чтобы было что вписать в фильтр. */
+    /** Один раз за запуск пишем в лог найденных NPC - чтобы было что вписать в фильтр. */
     private boolean npcLogged;
 
     public DioramaManager(QQRegions plugin) {
@@ -134,7 +133,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
         active = true;
         plugin.getLogger().info("Diorama: интеграция включена (канал " + CHANNEL + ").");
 
-        // После /reload клиенты уже в сети и повторно канал не регистрируют —
+        // После /reload клиенты уже в сети и повторно канал не регистрируют -
         // подхватываем тех, у кого diorama:share уже есть.
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!plugin.isEnabled()) {
@@ -311,7 +310,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
                 features.append(in.readUTF());
             }
             plugin.getLogger().info("Diorama: клиент " + player.getName()
-                    + " — версия " + version + ", протокол " + protocol
+                    + " - версия " + version + ", протокол " + protocol
                     + (features.length() == 0 ? "" : ", принимает: " + features) + ".");
         } catch (IOException | RuntimeException ignored) {
         }
@@ -348,7 +347,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
         lastSignature.remove(id);
         lastRadar.remove(id);
         lastMarkers.remove(id);
-        // Список «настоящих игроков» изменился — обновим радар у остальных.
+        // Список «настоящих игроков» изменился - обновим радар у остальных.
         schedulePushAll();
     }
 
@@ -576,11 +575,11 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
 
     /**
      * Правило радара для NPC-фильтра (kind 13, mode 2 «только перечисленные»).
-     * {@code null} — фильтр выключен, радар не трогаем.
+     * {@code null} - фильтр выключен, радар не трогаем.
      *
      * <p>В список всегда входят все настоящие онлайн-игроки, поэтому их
      * видимость не меняется. Дальше добавляются NPC/«фейковые игроки»,
-     * которых пропускает фильтр. Всё остальное Diorama скрывает — включая
+     * которых пропускает фильтр. Всё остальное Diorama скрывает - включая
      * пакетных NPC, которых нет среди серверных сущностей (их UUID просто
      * не попадает в список).
      */
@@ -636,10 +635,10 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
     }
 
     /**
-     * Выбирает регионы для игрока: сначала текущий мир, внутри мира — свои
+     * Выбирает регионы для игрока: сначала текущий мир, внутри мира - свои
      * (владелец/участник), затем чужие. Учитывает флаг, group и лимиты.
      *
-     * <p>Исключение — регионы, которые игрок подсветил вручную из меню
+     * <p>Исключение - регионы, которые игрок подсветил вручную из меню
      * ({@link #showRegion}): они идут первыми и НЕ проверяются на группу
      * territory-visible, но всё равно окрашиваются по роли игрока.
      */
@@ -678,7 +677,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
                 List<Sel> own = new ArrayList<>();
                 List<Sel> foreign = new ArrayList<>();
                 for (RegionEntry e : ws.entries) {
-                    // Уже показан как ручная подсветка — не дублируем.
+                    // Уже показан как ручная подсветка - не дублируем.
                     if (forced.contains(regionKey(ws.world, e.region))) {
                         continue;
                     }
@@ -784,7 +783,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
     // ---------- подпись региона ----------
 
     /**
-     * Подпись региона для наведения на карте. Строка одна (ограничение Diorama — 64 символа),
+     * Подпись региона для наведения на карте. Строка одна (ограничение Diorama - 64 символа),
      * но набор полей и PAPI полностью настраиваются в {@code diorama.label-format}.
      */
     private String label(Player p, World world, ProtectedRegion r, Config.DioramaOptions opt) {
@@ -798,10 +797,10 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
                 ? plugin.wg().members(r) : "";
         String owners = ownersRaw;
         String members = membersRaw;
-        if (owners == null || owners.isEmpty() || "—".equals(owners)) {
+        if (owners == null || owners.isEmpty() || "-".equals(owners)) {
             owners = opt.labelEmpty;
         }
-        if (members == null || members.isEmpty() || "—".equals(members)) {
+        if (members == null || members.isEmpty() || "-".equals(members)) {
             members = opt.labelEmpty;
         }
         if (!", ".equals(opt.labelSeparator)) {
@@ -858,7 +857,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
      * чтобы подпись влезала в лимит Diorama (64 символа).
      */
     private static String shortNames(String joined, Config.DioramaOptions opt) {
-        if (joined == null || joined.isEmpty() || "—".equals(joined)) {
+        if (joined == null || joined.isEmpty() || "-".equals(joined)) {
             return opt.labelEmpty;
         }
         String[] parts = joined.split(", ");
@@ -878,7 +877,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
         return ", ".equals(opt.labelSeparator) ? out : out.replace(", ", opt.labelSeparator);
     }
 
-    /** Площадь по горизонтали: для кубоида width*length, для полигона — формула шнурков. */
+    /** Площадь по горизонтали: для кубоида width*length, для полигона - формула шнурков. */
     private static long horizontalArea(ProtectedRegion r, int width, int length) {
         if (r instanceof ProtectedPolygonalRegion pr) {
             List<BlockVector2> pts = pr.getPoints();
@@ -898,7 +897,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
 
     // ---------- маркеры ----------
 
-    /** Собирает точки ровной границы. Если их больше лимита — увеличивает шаг. */
+    /** Собирает точки ровной границы. Если их больше лимита - увеличивает шаг. */
     private List<MarkerData> buildMarkers(List<Outline> outlines, Config.DioramaOptions opt, int limit, int autoY) {
         if (outlines.isEmpty() || limit <= 0) {
             return new ArrayList<>();
@@ -957,7 +956,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
                 x1, z2, x1, z1, spacing);
     }
 
-    /** Точки вдоль прямой с шагом {@code spacing}; конец не включается — его добавит следующий отрезок. */
+    /** Точки вдоль прямой с шагом {@code spacing}; конец не включается - его добавит следующий отрезок. */
     private void addLine(List<MarkerData> out, Set<Long> seen, int[] number,
                          String base, String dimension, int y, int color, String icon,
                          int x1, int z1, int x2, int z2, int spacing) {
@@ -987,7 +986,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
         return raw.substring(0, keep) + ":" + hash;
     }
 
-    /** Точка GPS игрока на карте; null — GPS не активен или выключен в конфиге. */
+    /** Точка GPS игрока на карте; null - GPS не активен или выключен в конфиге. */
     private MarkerData gpsMarker(Player p, Config.DioramaOptions opt) {
         if (!opt.gpsMarkerEnabled || plugin.gps() == null) {
             return null;
@@ -1170,14 +1169,14 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
             out.writeUTF("");           // пустой dimension: старые Diorama безопасно пропускают
             out.writeShort(1);          // версия протокола
             out.writeShort(0);          // ничего не запрашиваем у клиента
-            out.writeLong(instance);    // новый номер запуска — клиент забывает старое
+            out.writeLong(instance);    // новый номер запуска - клиент забывает старое
         } catch (IOException e) {
             throw new IllegalStateException("Diorama hello encode failed", e);
         }
         return bytes.toByteArray();
     }
 
-    /** Радар (kind 13): mode 2 — показывать только перечисленных игроков/NPC. */
+    /** Радар (kind 13): mode 2 - показывать только перечисленных игроков/NPC. */
     private static byte[] encodeRadar(List<UUID> allowed) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(16 + allowed.size() * 16);
         try (DataOutputStream out = new DataOutputStream(bytes)) {
@@ -1196,7 +1195,7 @@ public final class DioramaManager implements Listener, org.bukkit.plugin.messagi
         return bytes.toByteArray();
     }
 
-    /** Радар (kind 13): mode 0 — снять правило нашего namespace. */
+    /** Радар (kind 13): mode 0 - снять правило нашего namespace. */
     private static byte[] encodeRadarClear() {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(16);
         try (DataOutputStream out = new DataOutputStream(bytes)) {

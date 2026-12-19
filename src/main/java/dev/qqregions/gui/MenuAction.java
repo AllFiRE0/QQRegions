@@ -7,11 +7,9 @@ import org.bukkit.entity.Player;
 
 /**
  * Исполнение команд кнопок меню.
- *   asConsole! <cmd> — от консоли
- *   asPlayer! <cmd>  — от имени игрока
- *   message!/title!/actionbar!/sound!/delay! и др. — см. Actions
- *   close            — закрыть меню
- *   иначе            — команда от имени игрока
+ *   message!/title!/actionbar!/sound!/delay! и др. - см. Actions
+ *   close            - закрыть меню
+ *   иначе            - команда от имени игрока
  */
 public final class MenuAction {
 

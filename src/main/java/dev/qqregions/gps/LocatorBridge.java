@@ -14,7 +14,7 @@ import java.util.logging.Logger;
  * <p>Класс целиком работает через рефлексию: у плагина НЕТ compile-зависимости от
  * PacketEvents, его классы не загружаются, пока не включён {@code gps.type: LOCATOR}
  * и {@code gps.locator.enabled: true}. Любая ошибка (нет PacketEvents, сменился API
- * при обновлении) гасится: GPS продолжает жить без локатора, в лог — одно предупреждение.
+ * при обновлении) гасится: GPS продолжает жить без локатора, в лог - одно предупреждение.
  */
 final class LocatorBridge {
 
@@ -140,7 +140,7 @@ final class LocatorBridge {
     /**
      * Отправить/обновить метку.
      *
-     * @param first true — первый пакет (TRACK), иначе UPDATE
+     * @param first true - первый пакет (TRACK), иначе UPDATE
      * @param rgb   цвет 0xRRGGBB или -1 (по умолчанию клиента)
      */
     void send(Player viewer, UUID waypointId, int x, int y, int z, int rgb, boolean bowtie, boolean first) {

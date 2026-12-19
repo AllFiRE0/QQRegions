@@ -23,7 +23,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.stream.Collectors;
 
 /**
- * QQRegions — мощное управление регионами поверх WorldGuard.
+ * QQRegions - мощное управление регионами поверх WorldGuard.
  * Автор: AllF1RE
  */
 public final class QQRegions extends JavaPlugin {
@@ -114,7 +114,7 @@ public final class QQRegions extends JavaPlugin {
                 new QQExpansion(this).register();
                 getLogger().info("PlaceholderAPI подключён: доступны %qqregions_*% заполнители.");
             } else {
-                getLogger().info("PlaceholderAPI установлен, но placeholders.enabled=false в config.yml — "
+                getLogger().info("PlaceholderAPI установлен, но placeholders.enabled=false в config.yml - "
                         + "расширение %qqregions_*% не зарегистрировано.");
             }
         } else {
@@ -146,7 +146,7 @@ public final class QQRegions extends JavaPlugin {
 
     private int weImportCounter = 0;
 
-    /** Импорт выделения WorldEdit/FAWE — с интервалом из конфига (0 = выключен). */
+    /** Импорт выделения WorldEdit/FAWE - с интервалом из конфига (0 = выключен). */
     private void weImportTick() {
         int interval = config.compat().importIntervalTicks;
         if (interval <= 0 || toolGuard == null) {

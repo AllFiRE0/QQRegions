@@ -4,7 +4,7 @@ import me.clip.placeholderapi.PlaceholderAPI;
 import org.bukkit.OfflinePlayer;
 
 /**
- * Тонкая обёртка PlaceholderAPI. Если PAPI не установлен — текст
+ * Тонкая обёртка PlaceholderAPI. Если PAPI не установлен - текст
  * возвращается без изменений.
  */
 public final class Papi {
